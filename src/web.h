@@ -6,14 +6,17 @@ const char PAGE[] PROGMEM = R"WEBPAGE(<!doctype html><html lang="en"><meta chars
 fieldset{border:0;padding:0;margin:0;min-width:0}fieldset:disabled input,fieldset:disabled select{opacity:.75}#edit-mode{margin-bottom:12px}#edit-hint{margin-top:0}#command{max-height:160px;overflow:auto;user-select:text}
 </style>
 <header><div><small>ESP32-S3 / CONFIGURABLE CONTROLLER</small><h1>Input Studio</h1><span class="muted">Wire an input. Give it a voice.</span></div><span class="badge" id="connection">Local preview</span></header>
-<main><div><button id="edit-mode" type="button" aria-controls="config-fields expansion-fields" aria-pressed="false">Edit configuration</button><p id="edit-hint" class="muted" role="status">View mode — fields are locked for comfortable scrolling. Tap Edit configuration to make changes.</p><fieldset id="config-fields" aria-label="Configuration editor" disabled><section><h2>Pin assignments</h2><p class="muted">Use GPIO numbers printed on the board. Encoder A/B are a paired input.</p><label><input id="strap" type="checkbox"> Allow GPIO3 — I have checked boot levels and board wiring</label><p class="muted">Conservative S3 profile: GPIO1–13. GPIO3 is a strapping pin. USB GPIO19/20 and flash pins are reserved; verify your exact board.</p><label>Host keyboard layout<select id="layout"><option value="us">US QWERTY</option><option value="dvorak">US Dvorak</option></select></label><div id="mappings"></div><div class="toolbar"><button id="add">+ Add input</button><button class="primary" id="save">Save configuration</button></div><p id="notice" role="status"></p></section></fieldset><section><h2>Configuration file</h2><div class="toolbar"><button id="export">Export JSON</button><label>Import JSON <input id="import" type="file" accept=".json,application/json"></label></div><details><summary>Serial command for this configuration</summary><pre id="command" aria-label="Serial configuration command"></pre></details></section></div>
-<div><section><h2>Control simulator</h2><p class="muted" id="simnote">Preview actions locally. No hardware output.</p><label><input type="checkbox" id="live"> Send simulated events to device outputs</label><div id="simulator"></div></section><section><h2>Event monitor</h2><small>Newest events at the top · physical and simulated inputs</small><pre id="log" aria-live="polite">Ready.</pre><button id="clear">Clear</button></section><section><h2>Message actions</h2><p><code>Hello</code> sends a serial line.<br><code>type:Hello\n</code> types text and Enter.<br><code>ascii:CTRL+a, ENTER</code> sends key combinations.<br>Empty messages produce no output.</p><p class="muted">Select the keyboard layout active on your computer. Live simulation types into the focused application.</p><p class="muted">Connect button/encoder common to GND with pull-up enabled. External inputs must use 3.3 V logic.</p></section></div><section id="expansion-settings" style="grid-column:1 / -1"><details><summary>Supplemental expansion boards (MCP23017)</summary><p class="muted">Optional: up to eight boards, 14 button/switch inputs each. GPA7 and GPB7 are output-only and unavailable for input assignments.</p><fieldset id="expansion-fields" aria-label="Supplemental expansion settings" disabled><label><input id="mcp-enabled" type="checkbox"> Enable MCP23017 expansion</label><div class="row"><label>SDA GPIO<select id="mcp-sda"></select></label><label>SCL GPIO<select id="mcp-scl"></select></label></div><div id="mcp-boards"></div><p class="muted">All boards share SDA/SCL, 3.3 V and GND. Set each board's address jumpers to match its address below. SDA/SCL cannot also be input pins.</p><button id="save-expansion" class="primary">Save configuration</button></fieldset><pre id="mcp-status" role="status">Hardware status available when connected to the device.</pre></details></section></main>
+<main><div><button id="edit-mode" type="button" aria-controls="config-fields expansion-fields" aria-pressed="false">Edit configuration</button><p id="edit-hint" class="muted" role="status">View mode — fields are locked for comfortable scrolling. Tap Edit configuration to make changes.</p><fieldset id="config-fields" aria-label="Configuration editor" disabled><section><h2>Pin assignments</h2><p class="muted">Use GPIO numbers printed on the board. Encoder A/B are a paired input.</p><label><input id="strap" type="checkbox"> Allow GPIO3 — I have checked boot levels and board wiring</label><p class="muted">Conservative S3 profile: GPIO1–13. GPIO3 is a strapping pin. USB GPIO19/20 and flash pins are reserved; verify your exact board.</p><label>Host keyboard layout<select id="layout"><option value="us">US QWERTY</option><option value="dvorak">US Dvorak</option></select></label><div id="mappings"></div><button id="add">+ Add input</button><h2>Outputs</h2><p class="muted">Digital outputs, native PWM, or servo signals. Digital/PWM start off; servo pulses start disabled. Use a suitable external driver and power supply for the connected device.</p><div id="lights"></div><button id="add-light">+ Add output</button><div class="toolbar"><button class="primary" id="save">Save configuration</button></div><p id="notice" role="status"></p></section></fieldset><section><h2>Configuration file</h2><div class="toolbar"><button id="export">Export JSON</button><label>Import JSON <input id="import" type="file" accept=".json,application/json"></label></div><details><summary>Serial command for this configuration</summary><pre id="command" aria-label="Serial configuration command"></pre></details></section></div>
+<div><section><h2>Control simulator</h2><p class="muted" id="simnote">Preview actions locally. No hardware output.</p><label><input type="checkbox" id="live"> Send simulated events to device outputs</label><div id="simulator"></div></section><section><h2>Event monitor</h2><small>Newest events at the top · physical and simulated inputs</small><pre id="log" aria-live="polite">Ready.</pre><button id="clear">Clear</button></section><section><h2>Message actions</h2><p><code>Hello</code> sends a serial line.<br><code>type:Hello\n</code> types text and Enter.<br><code>ascii:CTRL+a, ENTER</code> sends key combinations.<br>Empty messages produce no output.</p><p class="muted">Select the keyboard layout active on your computer. Live simulation types into the focused application.</p><p class="muted">Connect button/encoder common to GND with pull-up enabled. External inputs must use 3.3 V logic.</p></section></div><section id="expansion-settings" style="grid-column:1 / -1"><details><summary>Supplemental expansion boards (MCP23017)</summary><p class="muted">Optional: up to eight boards, 14 button/switch inputs each. GPA7 and GPB7 are output-only and unavailable for input assignments.</p><fieldset id="expansion-fields" aria-label="Supplemental expansion settings" disabled><label><input id="mcp-enabled" type="checkbox"> Enable MCP23017 expansion</label><div class="row"><label>SDA GPIO<select id="mcp-sda"></select></label><label>SCL GPIO<select id="mcp-scl"></select></label></div><div id="mcp-boards"></div><p class="muted">All boards share SDA/SCL, 3.3 V and GND. Set each board's address jumpers to match its address below. SDA/SCL cannot also be input or light pins. All 16 expander pins support light outputs.</p><button id="save-expansion" class="primary">Save configuration</button></fieldset><pre id="mcp-status" role="status">Hardware status available when connected to the device.</pre></details></section></main>
 <script>
 const $=id=>document.getElementById(id);
 const pins=Array.from({length:13},(_,i)=>i+1);
 const mcpPins=Array.from({length:16},(_,i)=>i).filter(i=>i!==7&&i!==15).map(i=>({value:i,label:'GP'+(i<8?'A':'B')+(i%8)}));
+const lightPins=Array.from({length:16},(_,i)=>({value:i,label:'GP'+(i<8?'A':'B')+(i%8)}));
 const MAX_INPUTS=123;
+let lightStates=[],previewLights={},pwmStates=[],pwmDrafts={},previewPwm={},lightReadouts=[],servoStates=[],servoDrafts={},previewServo={};
 function normalizeConfig(c){
+ if(c.outputs!==undefined){if(c.lights!==undefined)throw Error('Use outputs or legacy lights, not both');c.lights=c.outputs;delete c.outputs;}
  const m=c.mcp23017;
  if(m&&!Array.isArray(m)&&m.boards===undefined&&Number.isInteger(m.address)){
   const address=m.address;m.boards=[{address,enabled:true}];delete m.address;
@@ -70,12 +73,42 @@ function validate(c){
   if(i.type==='encoder'&&![1,2,4].includes(i.steps))throw Error('Steps must be 1, 2 or 4');
   for(const k of ['press','release','cw','ccw'])if(i[k]!==undefined&&(typeof i[k]!=='string'||new TextEncoder().encode(i[k]).length>128||/[\r\n]/.test(i[k])))throw Error('Messages must be a single line, at most 128 bytes');
  }
+ validateLights(c,used,usedMcp,activeBoards);
 }
-function field(parent,label,key,item,kind='text',options){
+function validateLights(c,used,usedMcp,activeBoards){
+ if(c.lights!==undefined&&(!Array.isArray(c.lights)||c.lights.length>139))throw Error('Expected at most 139 outputs');
+ const ids=new Set();let pwmCount=0;const frequencyCounts=new Map();
+ for(const i of c.lights||[]){
+  if(!i||!/^[\w-]{1,24}$/.test(i.id)||ids.has(i.id))throw Error('Each output needs a unique ID');ids.add(i.id);
+  if(!['onoff','pwm','servo'].includes(i.mode??'onoff'))throw Error('Unknown output mode');
+  if(i.mode==='pwm'||i.mode==='servo'){
+   if((i.source??'gpio')!=='gpio'||++pwmCount>8)throw Error('PWM/servo support at most eight native outputs');
+   const hz=i.mode==='servo'?50:(i.frequency??1000);
+   if(!Number.isInteger(hz)||hz<50||hz>40000)throw Error('PWM frequency must be an integer 50–40000 Hz');
+   frequencyCounts.set(hz,(frequencyCounts.get(hz)||0)+1);
+   if([...frequencyCounts.values()].reduce((sum,n)=>sum+Math.ceil(n/2),0)>4)throw Error('PWM/servo combination exceeds four paired timers');
+   if(i.mode==='servo'){
+    if(i.frequency!==undefined&&i.frequency!==50)throw Error('Servo frequency is fixed at 50 Hz');
+    if(i.activeLow===true)throw Error('Servo signals must be active high');
+    const min=i.minUs??1000,max=i.maxUs??2000;
+    if(!Number.isInteger(min)||!Number.isInteger(max)||min<500||max>2500||min>=max)throw Error('Servo pulse limits require 500 ≤ minUs < maxUs ≤ 2500');
+   }
+  }
+  if(i.activeLow!==undefined&&typeof i.activeLow!=='boolean')throw Error('Output activeLow must be boolean');
+  if((i.source??'gpio')==='gpio'){
+   if(!pins.includes(i.pin)||used.has(i.pin))throw Error('Output GPIO unavailable or already assigned');
+   if(i.pin===3&&!c.allowStrapping)throw Error('Boot pin acknowledgement required');used.add(i.pin);
+  }else if(i.source==='mcp23017'){
+   if(!activeBoards.has(i.address)||!Number.isInteger(i.pin)||i.pin<0||i.pin>15)throw Error('Select an enabled board and GPA0–GPB7 for each output');
+   const key=i.address+':'+i.pin;if(usedMcp.has(key))throw Error('Output pin already assigned');usedMcp.add(key);
+  }else throw Error('Unknown output source');
+ }
+}
+function field(parent,label,key,item,kind='text',options,defaultChecked=true){
  const l=document.createElement('label');l.textContent=label;const e=document.createElement(options?'select':'input');
  if(options)for(const v of options){const o=document.createElement('option');o.value=v.value??v;o.textContent=v.label??v;e.append(o)}else e.type=kind;
- if(kind==='checkbox')e.checked=item[key]??true;else e.value=item[key]??(key==='source'?'gpio':'');
- e.onchange=()=>{item[key]=kind==='checkbox'?e.checked:(kind==='number'||key==='pin'||key==='pinB'||key==='steps'?Number(e.value):e.value);if(key==='type'||key==='source'){if(key==='source'){item.pin=item.source==='mcp23017'?0:1;if(item.source==='mcp23017')item.address=enabledBoards()[0]?.address??32;}if(item.type==='encoder'){if(item.source==='mcp23017'){item.source='gpio';item.pin=1}item.pinB??=8;item.steps??=4;item.cw??='+';item.ccw??='-'}render()}else simulators();command()};l.append(e);parent.append(l);
+ if(kind==='checkbox')e.checked=item[key]??defaultChecked;else e.value=item[key]??(key==='source'?'gpio':key==='mode'?'onoff':'');
+ e.onchange=()=>{item[key]=kind==='checkbox'?e.checked:(kind==='number'||key==='pin'||key==='pinB'||key==='steps'?Number(e.value):e.value);if(key==='type'||key==='source'||key==='mode'){if(key==='mode'&&item.mode==='servo'){item.activeLow=false;delete item.frequency;}if(key==='source'){item.pin=item.source==='mcp23017'?0:1;if(item.source==='mcp23017'){item.address=enabledBoards()[0]?.address??32;if(item.mode==='pwm'||item.mode==='servo')item.mode='onoff';}}if(item.type==='encoder'){if(item.source==='mcp23017'){item.source='gpio';item.pin=1}item.pinB??=8;item.steps??=4;item.cw??='+';item.ccw??='-'}render()}else simulators();command()};l.append(e);parent.append(l);
 }
 function command(){$('command').textContent='config:'+JSON.stringify(config)}
 function render(){
@@ -94,11 +127,84 @@ function render(){
  field(box,'Internal pull-up','pullup',i,'checkbox');if(i.type!=='encoder')field(box,'Active low (GND = pressed)','activeLow',i,'checkbox');
  for(const k of i.type==='encoder'?['ccw','cw']:['press','release'])field(box,k.toUpperCase()+' message',''+k,i);
  const remove=document.createElement('button');remove.textContent='Remove input';remove.onclick=()=>{config.inputs.splice(index,1);render()};box.append(remove);
+ });
+ const lights=$('lights');lights.replaceChildren();
+ (config.lights||[]).forEach((i,index)=>{
+  const box=document.createElement('div');box.className='mapping';lights.append(box);
+  field(box,'Output ID','id',i);
+  field(box,'Pin source','source',i,'text',[{value:'gpio',label:'ESP32 GPIO'},{value:'mcp23017',label:'MCP23017'}]);
+  if(i.source==='mcp23017'){
+   const choices=enabledBoards().map(b=>({value:b.address,label:addressLabel(b.address)}));
+   if(!choices.some(b=>b.value===i.address))choices.push({value:i.address??32,label:addressLabel(i.address??32)+' (disabled)'});
+   field(box,'Expansion board','address',i,'number',choices);
+  }
+  field(box,'Output pin','pin',i,'number',i.source==='mcp23017'?lightPins:pins);
+  if(i.mode!=='servo')field(box,'Active low (LOW = on)','activeLow',i,'checkbox',undefined,false);
+  if(i.source!=='mcp23017')field(box,'Output mode','mode',i,'text',[{value:'onoff',label:'Digital (on / off)'},{value:'pwm',label:'PWM (0–100%)'},{value:'servo',label:'Servo (0–180°)'}]);
+  if(i.mode==='pwm'){i.frequency??=1000;field(box,'PWM frequency (Hz)','frequency',i,'number');}
+  if(i.mode==='servo'){i.minUs??=1000;i.maxUs??=2000;field(box,'Pulse at 0° (µs)','minUs',i,'number');field(box,'Pulse at 180° (µs)','maxUs',i,'number');}
+  const remove=document.createElement('button');remove.textContent='Remove output';remove.onclick=()=>{config.lights.splice(index,1);render()};box.append(remove);
  });simulators();command();
 }
 async function api(path,body){const r=await fetch(path,{method:body?'POST':'GET',headers:body?{'Content-Type':'application/json'}:{},body:body?JSON.stringify(body):undefined});const d=await r.json();if(!r.ok)throw Error(d.error||'Request failed');return d}
 async function simulate(i,action){try{validate(config);if($('live').checked){if(!online)throw Error('Device not connected');await api('/api/simulate',{id:i.id,action})}else log('PREVIEW '+i.id+' '+action+' → '+JSON.stringify(i[action]||''))}catch(e){notice(e.message)}}
-function simulators(){const root=$('simulator');root.replaceChildren();for(const i of config.inputs){const row=document.createElement('div');row.className='sim';const name=document.createElement('span');name.textContent=i.id;row.append(name);const buttons=document.createElement('div');buttons.className='toolbar';row.append(buttons);for(const a of i.type==='encoder'?['ccw','cw']:['press','release']){const b=document.createElement('button');b.textContent=({ccw:'↶ CCW',cw:'↷ CW',press:'Press',release:'Release'})[a];b.onclick=()=>simulate(i,a);buttons.append(b)}root.append(row)}}
+async function controlLight(i,on){try{
+ validate(config);
+ if($('live').checked){if(!online)throw Error('Device not connected');await api('/api/lights',{id:i.id,on});lightStates= (await api('/api/lights')).lights;if(i.mode==='pwm')pwmStates=(await api('/api/pwm')).pwm;}
+ else {previewLights[i.id]=on;if(i.mode==='pwm')setPreviewPwm(i.id,on?100:0,0);log('PREVIEW output '+i.id+' '+(on?'on':'off'));}
+ simulators();
+}catch(e){notice(e.message)}}
+function previewPercent(id,now=Date.now()){
+ const p=previewPwm[id];if(!p)return 0;
+ const elapsed=now-p.started;
+ return !p.duration||elapsed>=p.duration?p.target:p.from+(p.target-p.from)*elapsed/p.duration;
+}
+function updateLightReadouts(){for(const {i,name} of lightReadouts){
+ const live=$('live').checked,state=lightStates.find(s=>s.id===i.id),pwm=pwmStates.find(s=>s.id===i.id);
+ const servo=servoStates.find(s=>s.id===i.id),preview=previewServo[i.id];
+ const value=i.mode==='servo'?(live?(servo?.available?(servo.enabled?servo.angle+'°':'disabled'):'unavailable'):(preview?.enabled?preview.angle+'°':'disabled')):i.mode==='pwm'?(live?(pwm?.available?pwm.percent+'%'+(pwm.fading?' → '+pwm.target+'%':''):'unavailable'):previewPercent(i.id).toFixed(2)+'%'):(live?(state?.available?(state.on?'ON':'OFF'):'unavailable'):(previewLights[i.id]?'ON':'OFF'));
+ name.textContent=i.id+' · '+(i.mode==='servo'?'servo ':i.mode==='pwm'?'PWM ':'output ')+value;
+}}
+function setPreviewPwm(id,percent,seconds){const animation={from:previewPercent(id),target:percent,started:Date.now(),duration:seconds*1000};previewPwm[id]=animation;
+ function frame(){if(previewPwm[id]!==animation)return;updateLightReadouts();const p=previewPwm[id];if(p&&Date.now()-p.started<p.duration&&typeof requestAnimationFrame==='function')requestAnimationFrame(frame)}frame();
+}
+async function controlPwm(i,percent,seconds){try{
+ validate(config);
+ if(!Number.isFinite(percent)||percent<0||percent>100||!Number.isFinite(seconds)||seconds<0||seconds>86400)throw Error('PWM percent must be 0–100; seconds 0–86400');
+ if($('live').checked){if(!online)throw Error('Device not connected');await api('/api/pwm',{id:i.id,percent,seconds});pwmStates=(await api('/api/pwm')).pwm;}
+ else {setPreviewPwm(i.id,percent,seconds);log('PREVIEW PWM '+i.id+' → '+percent+'% over '+seconds+'s');}
+ updateLightReadouts();
+}catch(e){notice(e.message)}}
+async function controlServo(i,enabled,angle=0){try{
+ validate(config);
+ if(enabled&&(!Number.isFinite(angle)||angle<0||angle>180))throw Error('Servo angle must be 0–180');
+ if($('live').checked){if(!online)throw Error('Device not connected');await api('/api/servo',{id:i.id,enabled,angle});servoStates=(await api('/api/servo')).servo;}
+ else {previewServo[i.id]={enabled,angle};log('PREVIEW servo '+i.id+' '+(enabled?angle+'°':'disabled'));}
+ updateLightReadouts();
+}catch(e){notice(e.message)}}
+function lightSimulators(root){lightReadouts=[];for(const i of config.lights||[]){
+ const row=document.createElement('div');row.className='sim';
+ const name=document.createElement('span');row.append(name);lightReadouts.push({i,name});
+ const buttons=document.createElement('div');buttons.className='toolbar';row.append(buttons);
+ if(i.mode!=='servo')for(const on of [true,false]){const b=document.createElement('button');b.textContent=on?'On':'Off';b.onclick=()=>controlLight(i,on);buttons.append(b)}
+ if(i.mode==='servo'){
+  const draft=servoDrafts[i.id]??={angle:90};
+  const label=document.createElement('label');label.textContent='Position (degrees)';const input=document.createElement('input');input.type='number';input.min=0;input.max=180;input.step='any';input.value=draft.angle;
+  input.onchange=()=>{draft.angle=input.value.trim()===''?NaN:Number(input.value)};label.append(input);buttons.append(label);
+  const set=document.createElement('button');set.textContent='Set position';set.onclick=()=>controlServo(i,true,draft.angle);buttons.append(set);
+  const off=document.createElement('button');off.textContent='Disable pulses';off.onclick=()=>controlServo(i,false);buttons.append(off);
+ }
+ if(i.mode==='pwm'){
+  const draft=pwmDrafts[i.id]??={percent:50,seconds:0};
+  for(const [key,label,max] of [['percent','Target %',100],['seconds','Fade seconds',86400]]){
+   const l=document.createElement('label');l.textContent=label;const input=document.createElement('input');input.type='number';input.min=0;input.max=max;input.step='any';input.value=draft[key];
+   input.onchange=()=>{draft[key]=input.value.trim()===''?NaN:Number(input.value)};l.append(input);buttons.append(l);
+  }
+  const apply=document.createElement('button');apply.textContent='Set PWM';apply.onclick=()=>controlPwm(i,draft.percent,draft.seconds);buttons.append(apply);
+ }
+ root.append(row);
+}updateLightReadouts()}
+function simulators(){const root=$('simulator');root.replaceChildren();for(const i of config.inputs){const row=document.createElement('div');row.className='sim';const name=document.createElement('span');name.textContent=i.id;row.append(name);const buttons=document.createElement('div');buttons.className='toolbar';row.append(buttons);for(const a of i.type==='encoder'?['ccw','cw']:['press','release']){const b=document.createElement('button');b.textContent=({ccw:'↶ CCW',cw:'↷ CW',press:'Press',release:'Release'})[a];b.onclick=()=>simulate(i,a);buttons.append(b)}root.append(row)}lightSimulators(root)}
 for(const id of ['mcp-sda','mcp-scl'])for(const pin of pins){const o=document.createElement('option');o.value=pin;o.textContent='GPIO'+pin;$(id).append(o)}
 function expansionSettingsChanged(){
  config.mcp23017={enabled:$('mcp-enabled').checked,sda:Number($('mcp-sda').value),scl:Number($('mcp-scl').value),boards:Array.from({length:8},(_,i)=>({address:32+i,enabled:$('mcp-board-'+(32+i)).checked}))};
@@ -113,27 +219,41 @@ $('layout').onchange=()=>{config.keyboardLayout=$('layout').value;command()};
 $('strap').onchange=()=>{config.allowStrapping=$('strap').checked;command()};
 $('add').onclick=()=>{
  if(config.inputs.length>=MAX_INPUTS)return notice('Maximum 123 inputs');
- const gpio=config.inputs.filter(i=>(i.source??'gpio')==='gpio');
+ const gpio=[...config.inputs,...(config.lights||[])].filter(i=>(i.source??'gpio')==='gpio');
  const occupied=gpio.flatMap(i=>i.type==='encoder'?[i.pin,i.pinB]:[i.pin]);
  if(config.mcp23017?.enabled)occupied.push(config.mcp23017.sda,config.mcp23017.scl);
  let source='gpio',address,p=pins.find(p=>!occupied.includes(p)&&p!==3);
  if(p===undefined)for(const b of enabledBoards()){
-  const free=mcpPins.map(i=>i.value).find(p=>!config.inputs.some(i=>i.source==='mcp23017'&&i.address===b.address&&i.pin===p));
+  const free=mcpPins.map(i=>i.value).find(p=>![...config.inputs,...(config.lights||[])].some(i=>i.source==='mcp23017'&&i.address===b.address&&i.pin===p));
   if(free!==undefined){source='mcp23017';address=b.address;p=free;break;}
  }
  if(p===undefined)return notice('No unused pins. Enable MCP23017 or remove an assignment.');
  let n=1;while(config.inputs.some(i=>i.id==='input'+n))n++;
  config.inputs.push({id:'input'+n,type:'button',source,...(source==='mcp23017'?{address}:{}),pin:p,pullup:true,activeLow:true,debounce:20,press:'Message',release:''});render()
 };
-$('save').onclick=async()=>{try{validate(config);if(online){await api('/api/config',config);notice('Saved to device flash.')}else{localStorage.setItem('inputstudio',JSON.stringify(config));notice('Saved in this browser preview. Export JSON to transfer to hardware.')}setEditing(false)}catch(e){notice(e.message)}};
+$('add-light').onclick=()=>{
+ config.lights??=[];if(config.lights.length>=139)return notice('Maximum 139 outputs');
+ const all=[...config.inputs,...config.lights];
+ const used=all.filter(i=>(i.source??'gpio')==='gpio').flatMap(i=>i.type==='encoder'?[i.pin,i.pinB]:[i.pin]);
+ if(config.mcp23017?.enabled)used.push(config.mcp23017.sda,config.mcp23017.scl);
+ let source='gpio',address,p=pins.find(p=>p!==3&&!used.includes(p));
+ if(p===undefined)for(const b of enabledBoards()){
+  const free=lightPins.find(p=>!all.some(i=>i.source==='mcp23017'&&i.address===b.address&&i.pin===p.value));
+  if(free){source='mcp23017';address=b.address;p=free.value;break;}
+ }
+ if(p===undefined)return notice('No unused output pins');
+ let n=1;while(config.lights.some(i=>i.id==='output'+n))n++;
+ config.lights.push({id:'output'+n,source,...(source==='mcp23017'?{address}:{}),pin:p,activeLow:false});render();
+};
+$('save').onclick=async()=>{try{validate(config);if(online){await api('/api/config',config);notice('Saved to device flash.')}else{localStorage.setItem('inputstudio',JSON.stringify(config));notice('Saved in this browser preview. Export JSON to transfer to hardware.')}previewLights={};previewPwm={};previewServo={};lightStates=[];pwmStates=[];servoStates=[];simulators();setEditing(false)}catch(e){notice(e.message)}};
 $('save-expansion').onclick=()=>$('save').onclick();
-$('live').onchange=()=>{$('simnote').textContent=$('live').checked?'Uses the device’s SAVED configuration. Actions emit real serial or keyboard output.':'Preview uses the editor configuration. No hardware output.'};
+$('live').onchange=()=>{$('simnote').textContent=$('live').checked?'Uses the device’s SAVED configuration. Actions control real outputs and serial/keyboard output.':'Preview uses the editor configuration. No hardware output.';simulators()};
 $('export').onclick=()=>{try{validate(config);const u=URL.createObjectURL(new Blob([JSON.stringify(config,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=u;a.download='input-studio.json';a.click();URL.revokeObjectURL(u)}catch(e){notice(e.message)}};
 $('import').onchange=async e=>{try{const c=JSON.parse(await e.target.files[0].text());validate(c);config=c;render();notice('Imported into editor. Save to apply.')}catch(e){notice(e.message)}};
 $('clear').onclick=()=>{lines=[];$('log').textContent=''};
 function hardwareStatus(m){$('mcp-status').textContent=!m?.enabled?'Saved hardware: expansion disabled':(m.boards||[]).map(b=>addressLabel(b.address)+': '+(!b.enabled?'disabled':b.connected?'connected':'not responding — check power, wiring and address')).join('\n')||'No expansion boards selected';}
 let reportedConfigError='';
-async function poll(){try{const d=await api('/api/events?after='+seq);if(d.sequence<seq)seq=0;for(const e of d.events)log(e.source+' '+e.id+' '+e.action+' → '+JSON.stringify(e.message));seq=d.sequence;hardwareStatus(d.mcp23017);if(d.configError&&reportedConfigError!==d.configError){notice(d.configError);reportedConfigError=d.configError;}$('connection').textContent=d.paused?'Device paused':'Device connected'}catch(e){$('connection').textContent='Connection lost'}setTimeout(poll,600)}
+async function poll(){try{const d=await api('/api/events?after='+seq);if(d.sequence<seq)seq=0;for(const e of d.events)log(e.source+' '+e.id+' '+e.action+' → '+JSON.stringify(e.message));seq=d.sequence;hardwareStatus(d.mcp23017);lightStates=d.lights||[];pwmStates=d.pwm||[];servoStates=d.servo||[];updateLightReadouts();if(d.configError&&reportedConfigError!==d.configError){notice(d.configError);reportedConfigError=d.configError;}$('connection').textContent=d.paused?'Device paused':'Device connected'}catch(e){$('connection').textContent='Connection lost'}setTimeout(poll,600)}
 (async()=>{if(location.protocol==='file:'){try{const c=JSON.parse(localStorage.getItem('inputstudio'));if(c){validate(c);config=c}}catch{}}else{try{config=await api('/api/config');online=true;$('connection').textContent='Device connected';poll()}catch{notice('No device API. Running local preview.')}}render()})();
 </script></html>
 )WEBPAGE";

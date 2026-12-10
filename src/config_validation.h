@@ -1,10 +1,13 @@
 #pragma once
 #include <Arduino.h>
 #include <ArduinoJson.h>
+#include "pwm.h"
 
 constexpr size_t MAX_CONFIG = 48000;
+constexpr int MAX_LIGHTS = 139;
 constexpr int MAX_INPUTS = 123; // 112 expansion + 11 local pins.
 inline void normalizeConfig(JsonDocument &doc) {
+  if(doc["lights"].isNull() && !doc["outputs"].isNull()){doc["lights"].set(doc["outputs"]);doc.remove("outputs");}
   JsonObject mcp=doc["mcp23017"];
   // Upgrade the original single-board shape, preserving explicit pin numbers.
   if(!mcp.isNull() && mcp["boards"].isNull() && mcp["address"].is<int>()) {
@@ -19,6 +22,7 @@ inline void normalizeConfig(JsonDocument &doc) {
 inline bool validPin(int p) { return p >= 1 && p <= 13; }
 inline bool expanded(JsonObject item) { return item["source"]=="mcp23017"; }
 inline String validate(JsonDocument &doc) {
+  if(!doc["outputs"].isNull() && !doc["lights"].isNull())return "Use outputs or legacy lights, not both";
   normalizeConfig(doc);
   String layout=doc["keyboardLayout"] | "us";
   if(layout!="us" && layout!="dvorak")return "Keyboard layout must be us or dvorak";
@@ -97,6 +101,51 @@ inline String validate(JsonDocument &doc) {
       for(unsigned i=0;i<msg.length();i++)if(msg[i]=='\n' || msg[i]=='\r')return "Messages: max 128 bytes, single line";
       if(!validKeys(msg)) return "Invalid ascii key sequence";
     }
+  }
+  if(!doc["lights"].isNull() && !doc["lights"].is<JsonArray>())return "Lights must be an array";
+  JsonArray lights=doc["lights"];
+  if(lights.size()>MAX_LIGHTS)return "Maximum 139 lights";
+  int lightIndex=0;OutputChannels channels;
+  for(JsonVariant entry:lights) {
+    if(!entry.is<JsonObject>())return "Invalid output";
+    JsonObject item=entry.as<JsonObject>();
+    String id=item["id"] | "";
+    if(!id.length() || id.length()>24)return "Output ID must have 1-24 characters";
+    for(unsigned j=0;j<id.length();j++)if(!isalnum(id[j]) && id[j]!='_' && id[j]!='-')return "Invalid output ID";
+    for(int j=0;j<lightIndex;j++)if(id==lights[j]["id"].as<String>())return "Duplicate output ID";
+    lightIndex++;
+    if(!item["activeLow"].isNull() && !item["activeLow"].is<bool>())return "Output activeLow must be boolean";
+    String mode=item["mode"] | "onoff";
+    if(!item["mode"].isNull() && !item["mode"].is<const char*>())return "Invalid output mode";
+    if(mode!="onoff" && mode!="pwm" && mode!="servo")return "Output mode must be onoff, pwm or servo";
+    if(mode!="onoff") {
+      if(expanded(item))return "PWM and servo require native GPIO";
+      int hz=mode=="servo"?50:(item["frequency"] | 1000);
+      if(mode=="pwm" && ((!item["frequency"].isNull() && !item["frequency"].is<int>()) || hz<50 || hz>40000))return "PWM frequency must be an integer 50-40000 Hz";
+      if(channels.allocate(hz)<0)return "PWM/servo combination exceeds eight channels or four paired timers";
+      if(mode=="servo") {
+        if(!item["frequency"].isNull() && (!item["frequency"].is<int>() || item["frequency"].as<int>()!=50))return "Servo frequency is fixed at 50 Hz";
+        if(item["activeLow"] | false)return "Servo signals must be active high";
+        for(const char *key:{"minUs","maxUs"})if(!item[key].isNull() && !item[key].is<int>())return "Servo pulse limits must be integers";
+        if(!validServoLimits(item["minUs"] | 1000,item["maxUs"] | 2000))return "Servo pulse limits require 500 <= minUs < maxUs <= 2500";
+      }
+    }
+    if(!item["pin"].is<int>())return "Output pin must be an integer";
+    int pin=item["pin"];
+    String source=item["source"] | "gpio";
+    if(!item["source"].isNull() && !item["source"].is<const char*>())return "Invalid output source";
+    if(source=="mcp23017") {
+      if(pin<0 || pin>15)return "Output pin must be GPA0-GPB7";
+      if(!item["address"].is<int>() || item["address"].as<int>()<32 || item["address"].as<int>()>39)return "Invalid output board address";
+      int slot=item["address"].as<int>()-32;
+      if(!boardsEnabled[slot])return "Output references disabled or missing board";
+      if(usedMcp[slot][pin])return "Output pin already assigned";
+      usedMcp[slot][pin]=true;
+    } else if(source=="gpio") {
+      if(!validPin(pin) || used[pin])return "Output GPIO unavailable or already assigned";
+      if(pin==3 && !(doc["allowStrapping"] | false))return "Enable boot-pin acknowledgement for GPIO3";
+      used[pin]=true;
+    } else return "Unknown output source";
   }
   return "";
 }

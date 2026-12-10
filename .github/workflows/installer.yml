@@ -46,6 +46,8 @@ jobs:
           mkdir -p work
           g++ -std=c++17 -Itests/fakes tests/mcp23017.test.cpp -o work/mcp-test
           work/mcp-test
+          g++ -std=c++17 tests/pwm.test.cpp -o work/pwm-test
+          work/pwm-test
           g++ -std=c++17 -Itests/gui-fakes tests/gui_access.test.cpp -o work/gui-test
           work/gui-test
           g++ -std=c++17 -Itests/fakes -I.pio/libdeps/s3/ArduinoJson/src tests/config_validation.test.cpp -o work/config-test

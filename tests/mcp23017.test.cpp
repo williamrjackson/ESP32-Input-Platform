@@ -46,5 +46,20 @@ int main() {
   boards[2].end();assert(wire.begun && boards[4].connected);
   wire.devices[35].present=true;testMillis+=1000;assert(boards[3].poll());
   assert(wire.begins==1 && wire.ends==0);
+  mcp.end();device.present=true;
+  wire.writeRegisters.clear();
+  mcp.begin(0x27,0xFFFF,true,0x8181,0x8001);
+  assert(wire.writeRegisters[2]==0x14 && wire.writeRegisters[3]==0); // Latch before output enable.
+  assert(device.regs[0]==0x7E && device.regs[1]==0x7E);
+  assert(device.regs[0x14]==1 && device.regs[0x15]==0x80); // Both polarities start off.
+  assert(device.regs[0x0C]==0x7E && device.regs[0x0D]==0x7E);
+  assert(mcp.setOutput(7,true));assert(device.regs[0x14]==0x81);
+  device.regs[0x12]=0;testMillis+=5;assert(mcp.poll());
+  assert(mcp.setOutput(8,true));assert(device.regs[0x14]==0x81 && device.regs[0x15]==0x81);
+  assert(!mcp.setOutput(2,true)); // Inputs cannot be driven.
+  device.present=false;assert(!mcp.setOutput(7,false) && !mcp.connected);
+  device.present=true;testMillis+=1000;assert(mcp.poll());
+  assert(device.regs[0x14]==1 && device.regs[0x15]==0x80); // Recovery never replays ON.
+  assert(mcp.setOutput(7,true));mcp.end();assert(device.regs[0x14]==1);
   std::cout << "PASS: MCP23017 register setup, bank reads, polling, failed/short reads, recovery, shared bus isolation, all eight addresses and rollover\n";
 }

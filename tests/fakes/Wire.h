@@ -14,6 +14,7 @@ public:
   int sda=-1,scl=-1,timeout=0,reads=0,writes=0;
   uint32_t frequency=0;
   std::vector<uint8_t> tx,rx;
+  std::vector<uint8_t> writeRegisters;
   bool begin(int a,int b,uint32_t hz){sda=a;scl=b;frequency=hz;begins++;begun=beginOk;return begun;}
   void end(){ends++;begun=false;}
   void setTimeOut(int ms){timeout=ms;}
@@ -22,6 +23,7 @@ public:
   int endTransmission(bool=true){
     if(!begun||!devices[address].present)return 2;
     selected=tx[0];
+    if(tx.size()>1)writeRegisters.push_back(selected);
     for(unsigned i=1;i<tx.size();i++){devices[address].regs[uint8_t(selected+i-1)]=tx[i];writes++;}
     return 0;
   }

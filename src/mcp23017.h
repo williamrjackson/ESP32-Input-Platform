@@ -1,13 +1,13 @@
 #pragma once
 #include <Wire.h>
 
-// Input-only MCP23017 driver. Every transaction is checked: a failed read must
+// Mixed input/output MCP23017 driver. Every transaction is checked: a failed read must
 // never turn a disconnected board into apparent button presses. The shared
 // Wire bus is owned by the application, not by any individual expander.
 class Mcp23017Inputs {
   TwoWire &bus;
   uint8_t address = 0x20;
-  uint16_t pullups = 0;
+  uint16_t pullups = 0, outputs = 0, offLevels = 0, latch = 0;
   uint32_t lastPoll = 0;
   bool started = false;
   bool write8(uint8_t reg, uint8_t value) {
@@ -32,9 +32,10 @@ class Mcp23017Inputs {
   }
   bool configure() {
     // 0x05 is IOCONA in BANK=1 or GPINTENB in BANK=0. Clear BANK first,
-    // then restore fourteen inputs and hold the two reserved outputs low.
+    // then preload inactive levels before enabling configured outputs.
+    latch=offLevels;
     return write8(0x05,0) && write8(0x0A,0) &&
-      write16(0x14,0) && write16(0x00,0x7F7F) && write16(0x02,0) &&
+      write16(0x14,latch) && write16(0x00,uint16_t(~(outputs | 0x8080))) && write16(0x02,0) &&
       write16(0x04,0) && write16(0x0C,pullups) && read();
   }
 public:
@@ -42,12 +43,20 @@ public:
   uint16_t levels=0xFFFF;
   explicit Mcp23017Inputs(TwoWire &wire): bus(wire) {}
   void end() {
+    if(started && connected)write16(0x14,offLevels);
     started=false; enabled=false; connected=false;
   }
-  void begin(uint8_t addr, uint16_t pulls, bool busStarted=true) {
-    enabled=true; address=addr; pullups=pulls & 0x7F7F;
+  void begin(uint8_t addr, uint16_t pulls, bool busStarted=true, uint16_t outputMask=0, uint16_t inactiveLevels=0) {
+    enabled=true; address=addr; outputs=outputMask; offLevels=inactiveLevels & outputs;
+    pullups=pulls & 0x7F7F & ~outputs;
     started=busStarted;
     connected=started && configure(); lastPoll=millis();
+  }
+  bool setOutput(uint8_t pin, bool high) {
+    if(pin>15 || !(outputs & (1u<<pin)) || !connected)return false;
+    uint16_t next=high ? latch | (1u<<pin) : latch & ~(1u<<pin);
+    if(!write16(0x14,next)){connected=false;return false;}
+    latch=next;return true;
   }
   // Returns true only for a fresh valid sample. Retry a missing expander once
   // per second, with a full reconfiguration so power cycling restores pullups.

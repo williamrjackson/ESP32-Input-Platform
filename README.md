@@ -63,7 +63,7 @@ Buttons and switches have press/release messages, active-low polarity and 0–10
 
 ## MCP23017 expansion
 
-Supports **up to eight MCP23017 boards on one shared I²C bus**, one at each unique address from `0x20` through `0x27`. Each board provides **14 usable button/switch inputs: GPA0–GPA6 and GPB0–GPB6**. GPA7 and GPB7 are output-only according to Microchip's current documentation and cannot be assigned to inputs. The driver holds these two unused pins low as outputs; leave them unconnected. Encoders remain on ESP32 GPIO.
+Supports **up to eight MCP23017 boards on one shared I²C bus**, one at each unique address from `0x20` through `0x27`. Each board provides **14 usable button/switch inputs: GPA0–GPA6 and GPB0–GPB6**. GPA7 and GPB7 are output-only according to Microchip's current documentation and cannot be assigned to inputs. GPA7 and GPB7 can be assigned to lights. Unassigned GPA7/GPB7 pins are held low as outputs; leave those unconnected. Encoders remain on ESP32 GPIO.
 
 With all eight boards enabled, 112 expander inputs and up to 11 local GPIO inputs fit within the 123-logical-input limit (two local pins are reserved for I²C). The 48000-byte JSON limit still applies; very long messages may reach it before all pins are assigned.
 
@@ -157,3 +157,92 @@ MCP23017 hardware acceptance still requires a connected expander: test press/rel
 Suggested hardware acceptance: verify USB keyboard+serial enumeration; press/release one button; turn ten detents in each direction; confirm the serial counts and direction; change a message by serial and web; power-cycle to verify persistence; verify local preview emits nothing; enable live simulation and compare it with physical actions.
 
 Firmware configuration validation also has host tests using the same validation code as the ESP32. After `pio run` installs ArduinoJson, compile `tests/config_validation.test.cpp` with `tests/fakes` and `.pio/libdeps/s3/ArduinoJson/src` on the include path. These tests validate eight boards/123 mappings, reserved pins, conflicts and legacy migration. `tests/gui_access.test.cpp` uses `tests/gui-fakes` to test Wi-Fi GUI shutdown/recovery independently. The expanded partition table and physical eight-board setup still require on-device acceptance testing; host tests do not verify electrical behavior or NVS migration on hardware.
+
+
+## Outputs: digital, PWM and servo
+
+Under **Edit configuration → Outputs**, add an output ID, choose its pin source and pin, then select a native output mode. MCP23017 outputs are digital only. All 16 expander pins support outputs, including GPA7/GPB7. Native outputs use the existing GPIO1–13 profile and GPIO3 acknowledgement. Inputs, outputs and I²C cannot share pins. Input/output IDs use separate namespaces, so a button and its output can both be named `start`.
+
+- **Digital:** on/off, native GPIO or MCP23017, optional active-low polarity.
+- **PWM:** native GPIO duty percentage, optional timed fade, configurable integer frequency **50–40000 Hz**. Default frequency remains **1000 Hz** for old configurations.
+- **Servo:** native active-high position pulses at **50 Hz**, calibrated pulse limits, with pulses disabled until commanded. Position commands are immediate; there is no servo motion ramp in this version.
+
+Startup and applying configuration turn digital/PWM outputs off and disable servo pulses. Runtime values and fades are never persisted. MCP23017 recovery also restores that board's outputs to off; commands to unavailable boards return errors and are not queued. An unreachable board may retain its last physical output until communication or power is restored.
+
+### Configuration compatibility
+
+Existing `lights` arrays, `light:ID:on/off`, `light-status`, `/api/lights`, `pwm:ID:percent[:seconds]` and `pwm-status` remain supported. The web UI calls these general-purpose outputs. New configuration files may use `outputs` instead of `lights`; use one array name, not both. Firmware normalizes `outputs` into the historical `lights` storage/export field, so serial `status` and exported JSON still use `lights`. Omitted mode or `"mode":"onoff"` means digital, as before.
+
+```json
+{
+  "version": 1,
+  "inputs": [],
+  "outputs": [
+    {"id":"start", "source":"gpio", "pin":5, "mode":"onoff", "activeLow":false},
+    {"id":"fan", "source":"gpio", "pin":6, "mode":"pwm", "frequency":25000},
+    {"id":"axis", "source":"gpio", "pin":8, "mode":"servo", "minUs":1000, "maxUs":2000}
+  ]
+}
+```
+
+Servo `minUs` and `maxUs` default to 1000 and 2000 µs, mapping nominal 0° and 180° respectively. They must be integers with **500 ≤ minUs < maxUs ≤ 2500**. Match these settings to the servo's supported travel; the angle is a command, not measured position. Servo signals do not accept active-low polarity or a frequency other than 50 Hz. Continuous-rotation servos interpret pulse widths as speed/direction rather than position.
+
+### Serial control from Unity
+
+Send newline-terminated commands over the existing USB serial connection at 115200 baud:
+
+```text
+output:start:on
+output:start:off
+output-status
+pwm:fan:75
+pwm:fan:25:2.5
+pwm-status
+servo:axis:90
+servo:axis:off
+servo-status
+```
+
+`output:` is an alias for the existing `light:` command. Successful writes return `# OK`; rejected writes return `# ERROR <reason>`. A fade is acknowledged when accepted, before completion. Commands remain available with `pause` or `disable-gui` active, and fades keep running. They do not generate HID actions or input messages. Writes appear in the event monitor.
+
+PWM target percentages accept decimals from 0–100. Optional duration accepts fractional seconds from 0–86400 and defaults to zero (immediate). Fades interpolate linearly in duty percentage without blocking input handling. A new command starts from the current percentage. Digital On/Off commands on a PWM output immediately set 100%/0% and cancel a fade. Invalid commands leave the previous value/fade unchanged.
+
+Servo commands accept decimal angles from 0–180. `servo:axis:off` stops pulses and holds the signal low. It does not switch off the servo's external power. Digital/PWM commands reject servo outputs; use the dedicated servo commands to avoid unintended position changes.
+
+Example status replies:
+
+```text
+# {"pwm":[{"id":"fan","available":true,"percent":37.5,"frequency":25000,"target":75,"fading":true}]}
+# {"servo":[{"id":"axis","available":true,"enabled":true,"angle":90,"pulseUs":1500}]}
+```
+
+`pwm-status` reports the current interpolated percentage rounded to two decimals, not just the target or an electrical measurement. Disabled servos report `enabled:false`, `angle:null` and `pulseUs:null`. `output-status` and legacy `light-status` include both `outputs` and legacy `lights` arrays containing ID, availability and boolean `on` (servo pulse enable state for servos). Unavailable digital/PWM output states are `null`.
+
+Unity/C# with an already-open serial port:
+
+```csharp
+port.Write("output:start:on\n");
+port.Write("pwm:fan:75:2.5\n");
+port.Write("servo:axis:90\n");
+port.Write("servo:axis:off\n");
+```
+
+### Web control and hardware resources
+
+The simulator offers digital On/Off, PWM target/fade, and servo position/disable controls. Local preview causes no hardware actions. Enable **Send simulated events to device outputs** to control saved device assignments. Status updates leave target controls in place while editing.
+
+HTTP endpoints:
+
+| Endpoint | POST body / GET result |
+|---|---|
+| `/api/outputs` (alias `/api/lights`) | POST `{"id":"start","on":true}`; GET outputs and legacy lights status |
+| `/api/pwm` | POST `{"id":"fan","percent":75,"seconds":2.5}` (seconds optional); GET PWM status |
+| `/api/servo` | POST `{"id":"axis","enabled":true,"angle":90}` or `{"id":"axis","enabled":false}`; GET servo status |
+
+`/api/events` also includes output, PWM and servo status. Configuration accepts up to 139 outputs, subject to free pins and the existing 48000-byte limit.
+
+PWM and servo share the [S3's eight LEDC channels and four timers](https://docs.espressif.com/projects/arduino-esp32/en/latest/api/ledc.html). This firmware uses the Arduino core's paired-channel timer mapping: each timer can drive two outputs at the same frequency. Validation requires the sum of `ceil(outputs_at_frequency / 2)` across frequency groups to be at most four. For example, eight outputs at one frequency fit; five different frequencies do not. Servos share the 50 Hz group with any PWM outputs set to 50 Hz. Changing one output never silently changes another output's frequency.
+
+Duty resolution is 13 bits at 50 Hz, 12 bits at 51–19000 Hz, and 10 bits above 19000 Hz. Hardware quantizes duty accordingly. Active-low PWM inverts the physical signal while keeping 0% logically off. Servo pulses use approximately 2.44 µs steps. Runtime status reports unavailable channels if hardware setup fails.
+
+**Wiring:** GPIOs provide logic signals. Use a suitable driver, current-limiting components and external power for the connected device; share ground and keep external supply voltage off GPIO pins. Motor/fan drivers must support the selected PWM frequency. Firmware preloads inactive levels before enabling outputs, but external drivers should be biased inactive during reset when pins may float. Servos require an adequate external supply; disabling their signal does not guarantee torque release. Generic digital/PWM control does not add motor direction, braking, fan startup boost, speed feedback or device-specific electrical interfaces.
