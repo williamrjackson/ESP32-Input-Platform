@@ -8,6 +8,8 @@ Designed and tested on an **ESP32-S3 Super Mini**. The project uses the S3 DevKi
 
 ## Build and run
 
+A browser-based USB installer is included in `installer/`. Build it with `python scripts/build_installer.py`; deploy the generated `_site/` folder. The GitHub Actions workflow builds and publishes it to **https://williamrjackson.github.io/ESP32-Input-Platform/** on pushes to `master`/`main` after Pages is configured to use GitHub Actions. See [installer hosting and update instructions](installer/README.md) for the one-time setup, settings preservation and browser requirements.
+
 Install PlatformIO, open this directory, and run:
 
 ```sh
@@ -24,11 +26,84 @@ The captive portal uses wildcard DNS and redirects common Android, Apple and Win
 
 Open `web/index.html` directly in a browser for an offline editor/simulator. Offline saves stay in browser storage; export/import JSON to move configurations. Device saves persist in NVS flash. The web page is embedded automatically at build time; there is no separate filesystem upload.
 
+The page opens in **view mode** with configuration controls disabled so touch scrolling cannot focus a text field. Tap **Edit configuration** to enable controls, then tap the field you want to edit; entering edit mode does not focus any field automatically. **Done editing** or a successful save returns to view mode and dismisses focus. Returning to the page also resets view mode. The simulator, event monitor and JSON import/export remain usable in view mode. The serial command is displayed as selectable text rather than a text box. iOS captive-portal keyboard behavior still requires testing on the actual phone.
+
+## Exhibit operation: disable Wi-Fi over serial
+
+Send **`disable-gui`** from the exhibit application after opening USB serial. The device stops HTTP, captive DNS and mDNS, disconnects connected Wi-Fi clients, and turns the Wi-Fi radio off. This removes the access point rather than merely hiding its name. Physical buttons, encoders, MCP23017 inputs, USB keyboard actions and serial configuration continue to run. It does not pause inputs or change saved mappings.
+
+```text
+disable-gui
+# OK gui disabled
+gui-status
+# {"guiEnabled":false}
+enable-gui
+# OK gui enabled
+```
+
+Commands are case-sensitive. CR/LF is recommended; these commands also support the 300 ms idle boundary. Repeating `disable-gui` or `enable-gui` is safe. A failed radio shutdown returns `# ERROR unable to turn Wi-Fi off`; startup failure returns `# ERROR unable to enable gui`. The disabled state is **session-only**: reset/power cycling enables the GUI again, and the exhibit application should resend `disable-gui` whenever it reconnects after a board restart. Use `enable-gui` over USB for maintenance without rebooting. There is no web endpoint that re-enables Wi-Fi.
+
+For a Unity application that already owns an open `System.IO.Ports.SerialPort`:
+
+```csharp
+// Run after connecting to the board. Keep the port open to receive input events.
+serialPort.NewLine = "\n";
+serialPort.WriteLine("disable-gui");
+// The receive loop should wait for "# OK gui disabled" and handle any
+// "# ERROR ..." reply. Repeat this setup whenever the board reconnects.
+```
+
+This is an operational lockout for Wi-Fi visitors. USB serial remains a trusted maintenance channel. The AP is visible between device boot and receipt of the launch command.
+
 ## Wiring and mappings
 
 Use printed **GPIO numbers**, not header positions. Default button: GPIO1 to GND. Default encoder: A on GPIO6, B on GPIO8, common to GND. Internal pull-ups are enabled. These pins are visible on the supplied board photos. Extra underside pads are omitted from this first board profile. A and B are encoder phases: neither pin independently means clockwise or counterclockwise. Swap A/B or the two messages if direction is reversed.
 
-Buttons and switches have press/release messages, active-low polarity and 0–1000 ms debounce. A switch uses the same stable edge logic as a button. Encoders support 1, 2 or 4 transitions per output; use 4 initially. A rotary push switch is a separate button mapping. Maximum 12 logical inputs; every pin must be unique. Messages are single lines up to 128 UTF-8 bytes.
+Buttons and switches have press/release messages, active-low polarity and 0–1000 ms debounce. A switch uses the same stable edge logic as a button. Encoders support 1, 2 or 4 transitions per output; use 4 initially. A rotary push switch is a separate button mapping. Maximum 123 logical inputs, subject to available pins and a 48000-byte configuration limit; every pin must be unique within its source. Messages are single lines up to 128 UTF-8 bytes.
+
+## MCP23017 expansion
+
+Supports **up to eight MCP23017 boards on one shared I²C bus**, one at each unique address from `0x20` through `0x27`. Each board provides **14 usable button/switch inputs: GPA0–GPA6 and GPB0–GPB6**. GPA7 and GPB7 are output-only according to Microchip's current documentation and cannot be assigned to inputs. The driver holds these two unused pins low as outputs; leave them unconnected. Encoders remain on ESP32 GPIO.
+
+With all eight boards enabled, 112 expander inputs and up to 11 local GPIO inputs fit within the 123-logical-input limit (two local pins are reserved for I²C). The 48000-byte JSON limit still applies; very long messages may reach it before all pins are assigned.
+
+1. Connect every board's **power to 3.3 V**, **GND to ESP32 GND**, **SDA to GPIO2** and **SCL to GPIO4**, or choose another unused SDA/SCL pair. All boards share these lines. For bare chips, connect both VSS pins, decouple VDD, hold RESET high and tie address inputs to defined levels.
+2. Give each board a unique hardware address with its A0/A1/A2 pins or jumpers. `address = 0x20 + A0 + 2*A1 + 4*A2`, where a high bit is 1. Follow the breakout's schematic.
+3. Tap **Edit configuration**, scroll to **Supplemental expansion boards** at the bottom, and open it. Enable expansion, choose SDA/SCL, and check each address in use. These settings are collapsed by default because most controllers only need local GPIO.
+4. Add a button/switch, choose **Pin source → MCP23017**, select its **Expansion board** address and pin, then set its messages. Wire switches between the selected input and GND with **Internal pull-up** and **Active low** enabled. Save configuration (the bottom section has a save button too).
+
+SDA/SCL need pull-ups to **3.3 V**, often supplied on breakouts. Pull-ups on multiple boards are in parallel: assess the combined resistance and disable excess resistors as needed. Keep wiring short and test the complete installed cable layout. INTA/INTB are not used. No extra library is needed; the driver uses `Wire` at 100 kHz.
+
+Pins are unique **per board**: `0x20/GPA0`, `0x21/GPA0`, and ESP32 GPIO1 are independent assignments. Duplicate board addresses, duplicate pins on the same board, disabled/missing board references, I²C/local GPIO conflicts, and GPA7/GPB7 input assignments are rejected in both firmware and editor. Remove or reassign a board's inputs before disabling it.
+
+Hardware status lists each saved board independently. Missing/failed I²C samples do not produce presses or releases. Polling is round-robin, with at most one board read per input-poll pass; a connected board is sampled no more often than every 5 ms. Missing boards retry roughly once per second. Recovery restores pull-ups and baselines levels without emitting phantom events. Input transitions during disconnection cannot be recovered. A physically shorted I²C bus can affect all devices sharing it.
+
+Existing GPIO-only configurations work unchanged. Valid original single-board JSON (`mcp23017.address`) automatically migrates to a `boards` array and adds that address to its expander mappings. **Old mappings to GPA7 or GPB7 are rejected, never silently reassigned.** Export a backup and reassign those pins before upgrading. If a saved configuration is invalid, the board uses its defaults and reports the reason in the web status response.
+
+The settings work through web save, JSON import/export and serial `config:`. Expander input `address` is required in the new format. Pin numbers 0–6 mean GPA0–GPA6, and 8–14 mean GPB0–GPB6; 7 and 15 are forbidden. For example:
+
+```json
+{
+  "version": 1,
+  "allowStrapping": false,
+  "mcp23017": {
+    "enabled": true, "sda": 2, "scl": 4,
+    "boards": [{"address": 32, "enabled": true}, {"address": 33, "enabled": true}]
+  },
+  "inputs": [
+    {"id": "extraButton", "type": "button", "source": "mcp23017", "address": 32, "pin": 0,
+     "pullup": true, "activeLow": true, "debounce": 20, "press": "START", "release": ""},
+    {"id": "extraSwitch", "type": "switch", "source": "mcp23017", "address": 33, "pin": 14,
+     "pullup": true, "activeLow": true, "debounce": 20, "press": "ON", "release": "OFF"}
+  ]
+}
+```
+
+See the [Microchip datasheet](https://ww1.microchip.com/downloads/aemDocuments/documents/APID/ProductDocuments/DataSheets/MCP23017-Data-Sheet-DS20001952.pdf) for electrical details and output-only pin restrictions.
+
+### Configuration storage upgrade
+
+`partitions.csv` keeps the original bootloader, app/OTA and default NVS offsets. It assigns 128 KiB of previously unused filesystem space to a dedicated `inputcfg` NVS partition, leaving the remaining SPIFFS area smaller. Flash the **partition table together with the new firmware**; updating only the application is insufficient. Valid saved settings are read from the original NVS namespace and copied to `inputcfg` on first boot. The original copy is retained. This project does not use SPIFFS; back up any filesystem added in a custom fork before adopting this partition table. The original firmware cannot read later changes stored in `inputcfg` if you downgrade.
 
 ## Output actions
 
@@ -43,7 +118,7 @@ Keyboard actions run in a separate task with an eight-message queue. Queue overf
 
 ## Serial configuration
 
-Commands are case-sensitive at 115200. CR, LF and CRLF endings are accepted. Fixed commands (`status`, `help`, `pause`, `unpause`, `save`) also execute after 300 ms of inactivity without a line ending. JSON and parameterized commands require CR/LF. Backspace edits the pending line; Escape clears it. Replies start with `# ` so host software can distinguish them from normal event messages (avoid this prefix in your own messages). This is a new generalized protocol, not a drop-in implementation of the original ButtonBox's fixed `1:`/`RMin:` commands.
+Commands are case-sensitive at 115200. CR, LF and CRLF endings are accepted. Fixed commands (`status`, `help`, `pause`, `unpause`, `save`, `disable-gui`, `enable-gui`, `gui-status`) also execute after 300 ms of inactivity without a line ending. JSON and parameterized commands require CR/LF. Backspace edits the pending line; Escape clears it. Replies start with `# ` so host software can distinguish them from normal event messages (avoid this prefix in your own messages). This is a new generalized protocol, not a drop-in implementation of the original ButtonBox's fixed `1:`/`RMin:` commands.
 
 ```text
 status
@@ -67,7 +142,7 @@ Example (send as one line after `config:`):
 * `GET /api/config` — active configuration.
 * `POST /api/config` — validate, persist and apply full JSON configuration.
 * `POST /api/simulate` — `{"id":"rotaryA","action":"cw"}`.
-* `GET /api/events?after=0` — recent event records and pause status; ring buffer holds 32 events.
+* `GET /api/events?after=0` — recent event records, pause status and `mcp23017: {enabled, boards: [{address, enabled, connected}]}`; ring buffer holds 32 events.
 
 Local preview uses unsaved editor values and emits no hardware actions. Check **Send simulated events to device outputs** to exercise the saved device mappings through the same action dispatcher as physical inputs. HID simulation types into the focused host application. Live monitor shows physical/web/serial events, not raw electrical levels. Simulated events bypass electrical debounce and quadrature decoding.
 
@@ -75,4 +150,10 @@ Local preview uses unsaved editor values and emits no hardware actions. Check **
 
 Run `node tests/web.test.cjs` for editor validation and simulation tests, then `pio run` for firmware compilation. Physical USB enumeration, pin wiring, keyboard behavior, debounce and encoder direction require board testing. Encoder decoding currently polls GPIO; very fast encoders can lose transitions while HTTP or flash operations execute. This is intended for manual controls, not high-speed counting. Use hardware pulse counting or an interrupt-backed decoder for that application.
 
+The input-only I²C driver has host tests with a fake `Wire` transport for register setup, GPA/GPB byte ordering, failed/short reads, recovery, eight address spaces, shared-bus isolation and clock rollover. With a C++17 compiler, run `g++ -std=c++17 -Itests/fakes tests/mcp23017.test.cpp -o work/mcp-test` then `work/mcp-test` (create `work/` first). On Windows, from a Visual Studio Developer Command Prompt: `cl /EHsc /std:c++17 /Itests\fakes tests\mcp23017.test.cpp /Fework\mcp-test.exe /Fowork\mcp-test.obj`, then `work\mcp-test.exe`.
+
+MCP23017 hardware acceptance still requires a connected expander: test press/release on GPA0 and GPB6 on several addresses, verify switch polarity and debounce, restart to check persistence, and verify disconnect/reconnect causes no phantom events. Simulation exercises the configured messages without requiring an expander, but does not test electrical inputs or I²C.
+
 Suggested hardware acceptance: verify USB keyboard+serial enumeration; press/release one button; turn ten detents in each direction; confirm the serial counts and direction; change a message by serial and web; power-cycle to verify persistence; verify local preview emits nothing; enable live simulation and compare it with physical actions.
+
+Firmware configuration validation also has host tests using the same validation code as the ESP32. After `pio run` installs ArduinoJson, compile `tests/config_validation.test.cpp` with `tests/fakes` and `.pio/libdeps/s3/ArduinoJson/src` on the include path. These tests validate eight boards/123 mappings, reserved pins, conflicts and legacy migration. `tests/gui_access.test.cpp` uses `tests/gui-fakes` to test Wi-Fi GUI shutdown/recovery independently. The expanded partition table and physical eight-board setup still require on-device acceptance testing; host tests do not verify electrical behavior or NVS migration on hardware.

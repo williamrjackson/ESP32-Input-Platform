@@ -1,0 +1,84 @@
+name: Build and publish web installer
+
+on:
+  push:
+    branches: [master, main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: installer-${{ github.event.pull_request.number || 'production' }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: read
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+      - name: Install PlatformIO
+        run: python -m pip install platformio==6.1.18
+      - name: Test configuration editor
+        run: node tests/web.test.cjs
+      - name: Build firmware and installer
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            version="$GITHUB_REF_NAME"
+          else
+            version="dev-${GITHUB_SHA:0:12}"
+          fi
+          python scripts/build_installer.py --version "$version"
+      - name: Test firmware components
+        run: |
+          mkdir -p work
+          g++ -std=c++17 -Itests/fakes tests/mcp23017.test.cpp -o work/mcp-test
+          work/mcp-test
+          g++ -std=c++17 -Itests/gui-fakes tests/gui_access.test.cpp -o work/gui-test
+          work/gui-test
+          g++ -std=c++17 -Itests/fakes -I.pio/libdeps/s3/ArduinoJson/src tests/config_validation.test.cpp -o work/config-test
+          work/config-test
+      - name: Test installer and package
+        run: |
+          node tests/installer.test.mjs
+          python -m unittest discover -s tests -p 'test_installer_package.py'
+      - name: Keep portable installer artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: input-studio-web-installer
+          path: _site/
+      - name: Configure GitHub Pages
+        if: github.event_name != 'pull_request'
+        uses: actions/configure-pages@v5
+      - name: Upload Pages artifact
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site/
+
+  deploy:
+    if: github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

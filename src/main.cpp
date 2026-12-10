@@ -5,9 +5,12 @@
 #include <DNSServer.h>
 #include <ESPmDNS.h>
 #include <Preferences.h>
+#include <nvs_flash.h>
 #include <USB.h>
 #include <USBHIDKeyboard.h>
 #include "decoder.h"
+#include "mcp23017.h"
+#include "gui_access.h"
 #include "web.h"
 
 #ifndef AP_PASSWORD
@@ -31,12 +34,16 @@ String deviceHostname(const char *id) {
 WebServer server(80);
 DNSServer dnsServer;
 IPAddress portalIP(192,168,4,1);
+GuiAccess<WiFiClass,WebServer,DNSServer,MDNSResponder> gui(WiFi,server,dnsServer,MDNS,portalIP);
 Preferences prefs;
 USBHIDKeyboard Keyboard;
 #include "keyboard_actions.h"
+#include "config_validation.h"
 JsonDocument config;
-constexpr size_t MAX_CONFIG = 6000;
-struct InputState { bool raw, stable; uint32_t changed; Decoder decoder; } states[12];
+Mcp23017Inputs expanders[8] = {Mcp23017Inputs(Wire),Mcp23017Inputs(Wire),Mcp23017Inputs(Wire),Mcp23017Inputs(Wire),Mcp23017Inputs(Wire),Mcp23017Inputs(Wire),Mcp23017Inputs(Wire),Mcp23017Inputs(Wire)};
+bool busStarted=false;
+String configLoadError;
+struct InputState { bool raw, stable, ready; uint32_t changed; Decoder decoder; } states[MAX_INPUTS];
 struct Event { uint32_t seq; String id, action, message, source; } events[32];
 uint32_t sequence = 0;
 bool paused = false;
@@ -45,60 +52,38 @@ bool overflow = false;
 uint32_t lastSerialByte = 0;
 
 String encode(JsonDocument &doc) { String out; serializeJson(doc, out); return out; }
-// Conservative S3 subset; refine against the exact board before wiring.
-bool validPin(int p) { return p >= 1 && p <= 13; }
-String validate(JsonDocument &doc) {
-  String layout=doc["keyboardLayout"] | "us";
-  if(layout!="us" && layout!="dvorak")return "Keyboard layout must be us or dvorak";
-  if (doc["version"].as<int>() != 1 || !doc["inputs"].is<JsonArray>()) return "Expected version 1 and inputs array";
-  JsonArray list = doc["inputs"];
-  if (list.size() > 12) return "Maximum 12 inputs";
-  bool used[49] = {};
-  String ids[12]; int n=0;
-  for (JsonObject item : list) {
-    String id = item["id"] | "";
-    if (!id.length() || id.length()>24) return "ID must have 1-24 characters";
-    for (unsigned i=0;i<id.length();i++) if (!isalnum(id[i]) && id[i]!='_' && id[i]!='-') return "ID uses letters, digits, _ or -";
-    for (int i=0;i<n;i++) if (ids[i]==id) return "Duplicate ID";
-    ids[n++]=id;
-    String type = item["type"] | "";
-    if (type!="button" && type!="switch" && type!="encoder") return "Unknown input type";
-    int count = type=="encoder" ? 2:1;
-    for(int i=0;i<count;i++) {
-      const char *key = i ? "pinB":"pin";
-      if (!item[key].is<int>()) return "Pin must be an integer";
-      int p=item[key];
-      if (!validPin(p)) return "Pin outside configured S3 board profile";
-      if (used[p]) return "Pin already assigned";
-      if (p==3 && !(doc["allowStrapping"] | false)) return "Enable boot-pin acknowledgement for GPIO3";
-      used[p]=true;
-    }
-    if (!item["debounce"].is<int>() || item["debounce"].as<int>()<0 || item["debounce"].as<int>()>1000) return "Debounce must be 0-1000 ms";
-    int steps=item["steps"] | 4;
-    if (steps!=1 && steps!=2 && steps!=4) return "Encoder steps must be 1, 2 or 4";
-    for(const char *key : {"press","release","cw","ccw"}) {
-      if (!item[key].isNull() && !item[key].is<const char*>()) return "Messages must be strings";
-      String msg=item[key] | "";
-      if(msg.length()>128 || msg.indexOf('\n')>=0 || msg.indexOf('\r')>=0) return "Messages: max 128 bytes, single line";
-      if(!validKeys(msg)) return "Invalid ascii key sequence";
-    }
-  }
-  return "";
-}
 void initializePins() {
+  for(auto &board:expanders)board.end();
+  if(busStarted)Wire.end();
+  busStarted=false;
   // Release previous assignments before applying the validated replacement.
   for(int p=1;p<=13;p++) if(validPin(p)) pinMode(p, INPUT);
   int i=0;
+  uint16_t pullups[8]={};
   for(JsonObject item : config["inputs"].as<JsonArray>()) {
+    states[i].ready=false;
+    if(expanded(item)) {
+      if(item["pullup"] | true)pullups[item["address"].as<int>()-0x20] |= uint16_t(1u << item["pin"].as<int>());
+      i++;continue;
+    }
     int mode=(item["pullup"] | true) ? INPUT_PULLUP:INPUT;
     int pin=item["pin"]; pinMode(pin,mode);
     states[i].raw=states[i].stable=digitalRead(pin);
     states[i].changed=millis();
+    states[i].ready=true;
     if(item["type"]=="encoder") {
       int b=item["pinB"]; pinMode(b,mode);
       states[i].decoder.reset((digitalRead(pin)<<1)|digitalRead(b));
     }
     i++;
+  }
+  JsonObject mcp=config["mcp23017"];
+  if(mcp["enabled"] | false) {
+    busStarted=Wire.begin(mcp["sda"].as<int>(),mcp["scl"].as<int>(),100000);Wire.setTimeOut(10);
+    for(JsonObject board:mcp["boards"].as<JsonArray>())if(board["enabled"].as<bool>()) {
+      int slot=board["address"].as<int>()-0x20;
+      expanders[slot].begin(board["address"],pullups[slot],busStarted);
+    }
   }
 }
 String replaceConfig(const String &body, bool save) {
@@ -107,7 +92,7 @@ String replaceConfig(const String &body, bool save) {
   if(deserializeJson(next,body)) return "Invalid JSON";
   String error=validate(next); if(error.length()) return error;
   if(save && prefs.putString("config",encode(next))==0) return "Flash save failed";
-  config.set(next); initializePins(); return "";
+  config.set(next); initializePins(); if(save)configLoadError=""; return "";
 }
 void defaults() {
   deserializeJson(config,R"JSON({"version":1,"allowStrapping":false,"inputs":[{"id":"button1","type":"button","pin":1,"pullup":true,"activeLow":true,"debounce":20,"press":"Message One","release":""},{"id":"rotaryA","type":"encoder","pin":6,"pinB":8,"pullup":true,"debounce":0,"steps":4,"cw":"+","ccw":"-"}]})JSON");
@@ -126,14 +111,28 @@ bool emit(const String &id,const String &action,const String &source) {
   return false;
 }
 void pollInputs() {
+  bool freshMcp[8]={};
+  static uint8_t next=0;
+  // At most one board transaction per pass; missing boards cannot monopolize
+  // the bus with repeated retries or delay all eight boards in one batch.
+  for(int n=0;n<8;n++) {
+    uint8_t slot=next;next=(next+1)%8;
+    if(expanders[slot].enabled){freshMcp[slot]=expanders[slot].poll();break;}
+  }
   int i=0;
   for(JsonObject item : config["inputs"].as<JsonArray>()) {
     auto &s=states[i++]; int pin=item["pin"];
+    int slot=expanded(item)?item["address"].as<int>()-0x20:0;
+    if(expanded(item)) {
+      if(!expanders[slot].connected) { s.ready=false;continue; }
+      if(!freshMcp[slot])continue;
+    }
     if(item["type"]=="encoder") {
       int d=s.decoder.update((digitalRead(pin)<<1)|digitalRead(item["pinB"].as<int>()),item["steps"] | 4);
       if(d) emit(item["id"].as<String>(),d>0?"cw":"ccw","physical");
     } else {
-      bool raw=digitalRead(pin);
+      bool raw=expanded(item) ? bool(expanders[slot].levels & (1u << pin)) : digitalRead(pin);
+      if(!s.ready) { s.raw=s.stable=raw;s.changed=millis();s.ready=true;continue; }
       if(raw!=s.raw) { s.raw=raw; s.changed=millis(); }
       if(raw!=s.stable && uint32_t(millis()-s.changed)>=item["debounce"].as<unsigned>()) {
         s.stable=raw;
@@ -155,6 +154,14 @@ void portalRedirect() {
 void serialCommand(String line) {
   line.trim();
   if(line=="status") { Serial.print("# "); Serial.println(encode(config)); }
+  else if(line=="disable-gui") { Serial.println(gui.disable() ? "# OK gui disabled":"# ERROR unable to turn Wi-Fi off"); }
+  else if(line=="enable-gui") {
+    bool ok=gui.enable(DEVICE_ID,AP_PASSWORD,deviceHostname(DEVICE_ID).c_str());
+    Serial.println(ok ? "# OK gui enabled":"# ERROR unable to enable gui");
+  }
+  else if(line=="gui-status") {
+    Serial.println(gui.enabled() ? "# {\"guiEnabled\":true}":"# {\"guiEnabled\":false}");
+  }
   else if(line=="pause" || line=="unpause") { paused=line=="pause"; Serial.println("# OK"); }
   else if(line=="save") Serial.println(prefs.putString("config",encode(config)) ? "# OK":"# ERROR flash save failed");
   else if(line.startsWith("config:") || line.startsWith("temp:")) {
@@ -164,7 +171,7 @@ void serialCommand(String line) {
   } else if(line.startsWith("simulate:")) {
     int colon=line.indexOf(':',9);
     Serial.println(colon>9 && emit(line.substring(9,colon),line.substring(colon+1),"serial") ? "# OK":"# ERROR invalid event or paused");
-  } else Serial.println("# Commands: status | config:{JSON} | temp:{JSON} | save | pause | unpause | simulate:ID:press/release/cw/ccw");
+  } else Serial.println("# Commands: status | config:{JSON} | temp:{JSON} | save | pause | unpause | disable-gui | enable-gui | gui-status | simulate:ID:press/release/cw/ccw");
 }
 void setup() {
   Serial.begin(115200);
@@ -172,15 +179,24 @@ void setup() {
   keyQueue=xQueueCreate(8,sizeof(KeyMessage));
   if(!keyQueue) { while(true)delay(1000); }
   xTaskCreate(keyboardWorker,"keyboard",4096,nullptr,1,nullptr);
-  prefs.begin("input-platform",false); defaults();
-  String saved=prefs.getString("config","");
-  if(saved.length()) replaceConfig(saved,false);
+  defaults();
+  esp_err_t storage=nvs_flash_init_partition("inputcfg");
+  if(storage==ESP_ERR_NVS_NO_FREE_PAGES || storage==ESP_ERR_NVS_NEW_VERSION_FOUND) {
+    nvs_flash_erase_partition("inputcfg");storage=nvs_flash_init_partition("inputcfg");
+  }
+  bool ready=storage==ESP_OK && prefs.begin("input-platform",false,"inputcfg");
+  if(!ready)configLoadError="Configuration storage unavailable; changes cannot be saved";
+  String saved=ready?prefs.getString("config",""):String("");
+  bool migrate=!saved.length();
+  if(migrate) {
+    Preferences legacy;
+    if(legacy.begin("input-platform",true)){saved=legacy.getString("config","");legacy.end();}
+  }
+  if(saved.length()) {
+    String error=replaceConfig(saved,migrate && ready);
+    if(error.length())configLoadError="Saved configuration rejected: "+error;
+  }
   initializePins();
-  WiFi.mode(WIFI_AP);
-  WiFi.softAPConfig(portalIP,portalIP,IPAddress(255,255,255,0));
-  WiFi.softAP(DEVICE_ID,AP_PASSWORD);
-  dnsServer.start(53,"*",portalIP);
-  MDNS.begin(deviceHostname(DEVICE_ID).c_str()); MDNS.addService("http","tcp",80);
   server.on("/",HTTP_GET,[](){server.sendHeader("Cache-Control","no-store");server.send_P(200,"text/html",PAGE);});
   for(const char *path : {"/generate_204","/gen_204","/hotspot-detect.html","/library/test/success.html","/connecttest.txt","/ncsi.txt","/redirect","/canonical.html"})server.on(path,HTTP_GET,portalRedirect);
   server.on("/api/config",HTTP_GET,[](){server.send(200,"application/json",encode(config));});
@@ -192,6 +208,14 @@ void setup() {
   });
   server.on("/api/events",HTTP_GET,[](){
     JsonDocument d; d["sequence"]=sequence; d["paused"]=paused;
+    d["mcp23017"]["enabled"]=config["mcp23017"]["enabled"] | false;
+    JsonArray boards=d["mcp23017"]["boards"].to<JsonArray>();
+    for(JsonObject configured:config["mcp23017"]["boards"].as<JsonArray>()) {
+      int slot=configured["address"].as<int>()-0x20;
+      JsonObject board=boards.add<JsonObject>();board["address"]=slot+0x20;
+      board["enabled"]=expanders[slot].enabled;board["connected"]=expanders[slot].connected;
+    }
+    if(configLoadError.length())d["configError"]=configLoadError;
     JsonArray a=d["events"].to<JsonArray>();
     uint32_t after=strtoul(server.arg("after").c_str(),nullptr,10);
     uint32_t start=sequence>32?sequence-31:1;
@@ -201,10 +225,13 @@ void setup() {
   server.onNotFound([](){
     if(server.method()==HTTP_GET && !server.uri().startsWith("/api/"))portalRedirect();
     else reply(404,"Not found");
-  }); server.begin();
+  });
+  gui.enable(DEVICE_ID,AP_PASSWORD,deviceHostname(DEVICE_ID).c_str());
 }
 void loop() {
-  pollInputs(); dnsServer.processNextRequest(); server.handleClient(); pollInputs();
+  pollInputs();
+  if(gui.enabled()) { dnsServer.processNextRequest(); server.handleClient(); }
+  pollInputs();
   for(int count=0;count<128 && Serial.available();count++) {
     char c=Serial.read();
     lastSerialByte=millis();
@@ -217,6 +244,6 @@ void loop() {
   // may use an idle boundary; JSON and parameterized commands still require CR/LF.
   if(!overflow && serialLine.length() && uint32_t(millis()-lastSerialByte)>=300) {
     String cmd=serialLine;cmd.trim();
-    if(cmd=="status" || cmd=="help" || cmd=="pause" || cmd=="unpause" || cmd=="save") { serialLine="";serialCommand(cmd); }
+    if(cmd=="status" || cmd=="help" || cmd=="pause" || cmd=="unpause" || cmd=="save" || cmd=="disable-gui" || cmd=="enable-gui" || cmd=="gui-status") { serialLine="";serialCommand(cmd); }
   }
 }

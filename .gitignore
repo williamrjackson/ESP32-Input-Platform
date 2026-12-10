@@ -1,2 +1,4 @@
 .pio/
 __pycache__/
+work/
+_site/
