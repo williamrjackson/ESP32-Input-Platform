@@ -2,6 +2,9 @@
 #include <Arduino.h>
 #include <ArduinoJson.h>
 #include "pwm.h"
+#include "board_profile.h"
+#include "rgb_model.h"
+#include "config_name.h"
 
 constexpr size_t MAX_CONFIG = 48000;
 constexpr int MAX_LIGHTS = 139;
@@ -19,11 +22,30 @@ inline void normalizeConfig(JsonDocument &doc) {
   }
 }
 // Conservative S3 subset; refine against the exact board before wiring.
-inline bool validPin(int p) { return p >= 1 && p <= 13; }
+inline bool virtualItem(JsonObject item){return item["source"]=="virtual";}
+inline bool rgbItem(JsonObject item){return item["source"]=="ws2812" || item["source"]=="builtinRgb";}
 inline bool expanded(JsonObject item) { return item["source"]=="mcp23017"; }
+inline String claimInputPin(JsonObject item,int pin,bool *used,bool usedMcp[8][16],bool *enabled,bool allow){
+  if(expanded(item)){
+    if(pin<0 || pin>15 || pin==7 || pin==15)return "MCP23017 inputs use GPA0-GPA6 or GPB0-GPB6";
+    if(!item["address"].is<int>() || item["address"].as<int>()<32 || item["address"].as<int>()>39)return "Select an MCP23017 address";
+    int slot=item["address"].as<int>()-32;if(!enabled[slot])return "Input references disabled or missing MCP23017 board";
+    if(usedMcp[slot][pin])return "MCP23017 pin already assigned";usedMcp[slot][pin]=true;
+  }else{
+    if(!validPin(pin) || used[pin])return "GPIO unavailable or already assigned";
+    if(bootPin(pin)&&!allow)return "Enable boot-pin acknowledgement";used[pin]=true;
+  }return "";
+}
+inline String validateMessage(JsonVariant value){
+  if(!value.isNull() && !value.is<const char*>())return "Messages must be strings";
+  String message=value | "";if(message.length()>128)return "Message exceeds 128 bytes";
+  for(unsigned i=0;i<message.length();i++)if(message[i]=='\n'||message[i]=='\r')return "Messages must be single-line";
+  return validKeys(message)?String(""):String("Invalid ascii key sequence");
+}
 inline String validate(JsonDocument &doc) {
   if(!doc["outputs"].isNull() && !doc["lights"].isNull())return "Use outputs or legacy lights, not both";
   normalizeConfig(doc);
+  if(!validConfigurationName(doc))return "Configuration name must be a single-line string, at most 64 UTF-8 bytes";
   String layout=doc["keyboardLayout"] | "us";
   if(layout!="us" && layout!="dvorak")return "Keyboard layout must be us or dvorak";
   if (doc["version"].as<int>() != 1 || !doc["inputs"].is<JsonArray>()) return "Expected version 1 and inputs array";
@@ -51,13 +73,8 @@ inline String validate(JsonDocument &doc) {
     seenBoards[slot]=true;boardsEnabled[slot]=mcpEnabled && board["enabled"].as<bool>();
   }
   if(mcpEnabled) {
-    for(const char *key : {"sda","scl"}) {
-      if(!mcp[key].is<int>() || !validPin(mcp[key])) return "I2C pins must be ESP32 GPIO1-13";
-      int p=mcp[key];
-      if(used[p]) return "SDA and SCL must use different pins";
-      if(p==3 && !(doc["allowStrapping"] | false)) return "Enable boot-pin acknowledgement for GPIO3";
-      used[p]=true;
-    }
+    if(!mcp["sda"].is<int>() || !mcp["scl"].is<int>() || !validI2cPins(mcp["sda"],mcp["scl"]))return touchProfile?"Touchscreen expansion must share SDA38/SCL39":"I2C pins must be distinct GPIO1-13";
+    for(const char *key:{"sda","scl"}){int p=mcp[key];if(bootPin(p) && !(doc["allowStrapping"] | false))return "Enable boot-pin acknowledgement";used[p]=true;}
   }
   String ids[MAX_INPUTS]; int n=0;
   for (JsonObject item : list) {
@@ -67,29 +84,32 @@ inline String validate(JsonDocument &doc) {
     for (int i=0;i<n;i++) if (ids[i]==id) return "Duplicate ID";
     ids[n++]=id;
     String type = item["type"] | "";
-    if (type!="button" && type!="switch" && type!="encoder") return "Unknown input type";
+    if (type!="button" && type!="switch" && type!="encoder" && type!="selector") return "Unknown input type";
     if(!item["source"].isNull() && !item["source"].is<const char*>()) return "Input source must be a string";
     String source=item["source"] | "gpio";
-    if(source!="gpio" && source!="mcp23017") return "Unknown input source";
+    if(source!="gpio" && source!="mcp23017" && source!="virtual") return "Unknown input source";
     bool mcpPin=source=="mcp23017";
     if(mcpPin && (!mcpEnabled || type=="encoder")) return "MCP23017 must be enabled and supports only buttons/switches";
-    int count = type=="encoder" ? 2:1;
-    for(int i=0;i<count;i++) {
-      const char *key = i ? "pinB":"pin";
-      if (!item[key].is<int>()) return "Pin must be an integer";
-      int p=item[key];
-      if(mcpPin) {
-        if(p<0 || p>15 || p==7 || p==15) return "MCP23017 inputs must be GPA0-GPA6 or GPB0-GPB6; GPA7/GPB7 are output-only";
-        if(!item["address"].is<int>() || item["address"].as<int>()<0x20 || item["address"].as<int>()>0x27)return "Input must select an MCP23017 address";
-        int slot=item["address"].as<int>()-0x20;
-        if(!boardsEnabled[slot])return "Input references a disabled or missing MCP23017 board";
-        if(usedMcp[slot][p]) return "MCP23017 pin already assigned on this board";
-        usedMcp[slot][p]=true; continue;
+    if(type=="selector"){
+      if(!item["positions"].is<JsonArray>() || item["positions"].size()<2 || item["positions"].size()>16)return "Selector requires 2-16 positions";
+      int fallback=0,contacts=0;
+      for(JsonVariant entry:item["positions"].as<JsonArray>()){
+        if(!entry.is<JsonObject>())return "Invalid selector position";JsonObject position=entry.as<JsonObject>();
+        String label=position["label"] | "";if(!label.length() || label.length()>24)return "Position labels need 1-24 characters";
+        for(unsigned i=0;i<label.length();i++)if(label[i]=='\n'||label[i]=='\r')return "Position labels must be single-line";
+        String error=validateMessage(position["message"]);if(error.length())return error;
+        if(source=="virtual")continue;
+        if(position["pin"].isNull()){fallback++;continue;}
+        if(!position["pin"].is<int>())return "Position pin must be integer or null (center-off)";
+        error=claimInputPin(item,position["pin"],used,usedMcp,boardsEnabled,doc["allowStrapping"] | false);if(error.length())return error;contacts++;
       }
-      if (!validPin(p)) return "Pin outside configured S3 board profile";
-      if (used[p]) return "Pin already assigned";
-      if (p==3 && !(doc["allowStrapping"] | false)) return "Enable boot-pin acknowledgement for GPIO3";
-      used[p]=true;
+      if(source!="virtual" && (fallback>1 || !contacts))return "Selector needs wired contacts and at most one unwired position";
+    }else if(source!="virtual"){
+      for(const char *key:{"pin","pinB"}){
+        if(key[3]=='B' && type!="encoder")continue;
+        if(!item[key].is<int>())return "Pin must be an integer";
+        String error=claimInputPin(item,item[key],used,usedMcp,boardsEnabled,doc["allowStrapping"] | false);if(error.length())return error;
+      }
     }
     if (!item["debounce"].is<int>() || item["debounce"].as<int>()<0 || item["debounce"].as<int>()>1000) return "Debounce must be 0-1000 ms";
     int steps=item["steps"] | 4;
@@ -105,7 +125,7 @@ inline String validate(JsonDocument &doc) {
   if(!doc["lights"].isNull() && !doc["lights"].is<JsonArray>())return "Lights must be an array";
   JsonArray lights=doc["lights"];
   if(lights.size()>MAX_LIGHTS)return "Maximum 139 lights";
-  int lightIndex=0;OutputChannels channels;
+  int lightIndex=0,stripCount=0,totalPixels=0;OutputChannels channels;
   for(JsonVariant entry:lights) {
     if(!entry.is<JsonObject>())return "Invalid output";
     JsonObject item=entry.as<JsonObject>();
@@ -114,6 +134,18 @@ inline String validate(JsonDocument &doc) {
     for(unsigned j=0;j<id.length();j++)if(!isalnum(id[j]) && id[j]!='_' && id[j]!='-')return "Invalid output ID";
     for(int j=0;j<lightIndex;j++)if(id==lights[j]["id"].as<String>())return "Duplicate output ID";
     lightIndex++;
+    if(rgbItem(item)){
+      bool builtin=item["source"]=="builtinRgb";int pin=builtin?builtinRgbPin:(item["pin"] | -1);
+      int count=builtin?1:(item["count"] | 1);uint32_t color;
+      if(++stripCount>MAX_STRIPS || count<1 || count>MAX_STRIP_PIXELS || (totalPixels+=count)>MAX_TOTAL_PIXELS)return "WS2812 limits: eight strips, 512 pixels each, 1024 total";
+      if((!builtin && (!item["pin"].is<int>() || !validPin(pin))) || used[pin])return "WS2812 data pin unavailable or assigned";
+      if((!item["count"].isNull() && !item["count"].is<int>()) || (builtin && (!item["pin"].isNull() && (!item["pin"].is<int>() || item["pin"].as<int>()!=builtinRgbPin))) || (builtin && !item["count"].isNull() && item["count"].as<int>()!=1))return "Invalid WS2812 pin/count";
+      if(!item["color"].isNull() && (!item["color"].is<const char*>() || !parseColor(item["color"],color)))return "RGB color must be #RRGGBB";
+      if(!item["brightness"].isNull() && (!item["brightness"].is<int>() || item["brightness"].as<int>()<0 || item["brightness"].as<int>()>100))return "RGB brightness must be 0-100";
+      if((!item["mode"].isNull() && item["mode"]!="rgb") || (!item["activeLow"].isNull() && (!item["activeLow"].is<bool>() || item["activeLow"].as<bool>())))return "WS2812 requires rgb mode and active-high data";
+      if(bootPin(pin) && !(doc["allowStrapping"] | false))return "Enable boot-pin acknowledgement";
+      used[pin]=true;continue;
+    }
     if(!item["activeLow"].isNull() && !item["activeLow"].is<bool>())return "Output activeLow must be boolean";
     String mode=item["mode"] | "onoff";
     if(!item["mode"].isNull() && !item["mode"].is<const char*>())return "Invalid output mode";
@@ -130,6 +162,7 @@ inline String validate(JsonDocument &doc) {
         if(!validServoLimits(item["minUs"] | 1000,item["maxUs"] | 2000))return "Servo pulse limits require 500 <= minUs < maxUs <= 2500";
       }
     }
+    if(virtualItem(item))continue;
     if(!item["pin"].is<int>())return "Output pin must be an integer";
     int pin=item["pin"];
     String source=item["source"] | "gpio";
@@ -143,7 +176,7 @@ inline String validate(JsonDocument &doc) {
       usedMcp[slot][pin]=true;
     } else if(source=="gpio") {
       if(!validPin(pin) || used[pin])return "Output GPIO unavailable or already assigned";
-      if(pin==3 && !(doc["allowStrapping"] | false))return "Enable boot-pin acknowledgement for GPIO3";
+      if(bootPin(pin) && !(doc["allowStrapping"] | false))return "Enable boot-pin acknowledgement for strapping pins";
       used[pin]=true;
     } else return "Unknown output source";
   }

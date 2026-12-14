@@ -2,6 +2,14 @@
 
 Configurable buttons, switches and paired quadrature encoders with serial messages or USB keyboard actions. The S3 hosts its own mobile-friendly web editor and simulator, following the access-point/embedded-page pattern in [ScoreboardRestoration](https://github.com/williamrjackson/ScoreboardRestoration/). The message syntax is inspired by [ButtonEvents](https://gist.github.com/williamrjackson/94dc3bafc02890cec27367c2b60f21c1).
 
+## Touchscreen version and shared I/O
+
+A separate LVGL build supports the Hosyond/LCDwiki ES3C35P 3.5-inch ESP32-S3 touchscreen. It creates paged touch controls and live indicators while retaining real GPIO, MCP23017, digital/PWM/servo and addressable RGB support. Both builds share the same configuration and serial protocol. Explicit Virtual sources are available in either build.
+
+**New in both builds:** WS2812 strips (whole-strip color/brightness and per-pixel control), the board-specific built-in RGB LED, and multi-position selectors including ON–OFF–ON center-off switches. See [shared I/O configuration and commands](docs/io.md).
+
+Build with `pio run -e touch-s3` or `pio run -e s3`. See [touchscreen setup and hardware status](docs/touchscreen.md) and [demo configuration](examples/touchscreen-demo.json). The existing browser installer targets the 4 MB Super Mini.
+
 ## Board status
 
 Designed and tested on an **ESP32-S3 Super Mini**. The project uses the S3 DevKitC base definition with explicit 4 MB flash and partition overrides, without PSRAM. Windows currently exposes Espressif serial/JTAG interfaces, confirming native USB connectivity; keyboard enumeration must be tested after uploading this firmware. The configurable GPIO subset matches the photographed edge pins 1–13, with GPIO3 requiring explicit boot-pin acknowledgement. GPIO19/20 are reserved for native USB. The earlier C3 target is superseded.
@@ -246,3 +254,10 @@ PWM and servo share the [S3's eight LEDC channels and four timers](https://docs.
 Duty resolution is 13 bits at 50 Hz, 12 bits at 51–19000 Hz, and 10 bits above 19000 Hz. Hardware quantizes duty accordingly. Active-low PWM inverts the physical signal while keeping 0% logically off. Servo pulses use approximately 2.44 µs steps. Runtime status reports unavailable channels if hardware setup fails.
 
 **Wiring:** GPIOs provide logic signals. Use a suitable driver, current-limiting components and external power for the connected device; share ground and keep external supply voltage off GPIO pins. Motor/fan drivers must support the selected PWM frequency. Firmware preloads inactive levels before enabling outputs, but external drivers should be biased inactive during reset when pins may float. Servos require an adequate external supply; disabling their signal does not guarantee torque release. Generic digital/PWM control does not add motor direction, braking, fan startup boost, speed feedback or device-specific electrical interfaces.
+
+
+## Configuration name
+
+Set the optional top-level `"name":"Train Symphony"` in a configuration, or use **Configuration name** in the web editor and save. The name appears in serial `status`, JSON exports, the web page title and the touchscreen heading. Missing or empty names display **Input Studio**, preserving existing configurations. Names are single-line strings of at most 64 UTF-8 bytes. Long touchscreen titles scroll within the header. The name identifies the configuration; the Wi-Fi access-point name remains controlled by `DEVICE_ID`.
+
+For serial changes, retrieve the full configuration with `status`, add/update `name`, then send the complete single-line `config:{...}` followed by LF/CRLF. Preserve existing inputs/outputs; a standalone name-only object is not a configuration patch.

@@ -1,0 +1,93 @@
+{
+  "version": 1,
+  "keyboardLayout": "us",
+  "allowStrapping": false,
+  "inputs": [
+    {
+      "id": "startButton",
+      "type": "button",
+      "pin": 1,
+      "pullup": true,
+      "activeLow": true,
+      "debounce": 20,
+      "press": "START",
+      "release": "START_RELEASE",
+      "source": "virtual"
+    },
+    {
+      "id": "powerSwitch",
+      "type": "switch",
+      "pin": 2,
+      "pullup": true,
+      "activeLow": true,
+      "debounce": 20,
+      "press": "POWER_ON",
+      "release": "POWER_OFF",
+      "source": "virtual"
+    },
+    {
+      "id": "volume",
+      "type": "encoder",
+      "pin": 6,
+      "pinB": 8,
+      "pullup": true,
+      "debounce": 0,
+      "steps": 4,
+      "cw": "+",
+      "ccw": "-",
+      "source": "virtual"
+    },
+    {
+      "id": "mode",
+      "type": "selector",
+      "source": "virtual",
+      "debounce": 20,
+      "positions": [
+        {
+          "label": "Left",
+          "message": "MODE_LEFT"
+        },
+        {
+          "label": "Center",
+          "message": "MODE_CENTER"
+        },
+        {
+          "label": "Right",
+          "message": "MODE_RIGHT"
+        }
+      ]
+    }
+  ],
+  "outputs": [
+    {
+      "id": "statusLamp",
+      "source": "virtual",
+      "pin": 10,
+      "mode": "onoff",
+      "activeLow": false
+    },
+    {
+      "id": "fan",
+      "source": "virtual",
+      "pin": 11,
+      "mode": "pwm",
+      "frequency": 25000
+    },
+    {
+      "id": "servo",
+      "source": "virtual",
+      "pin": 12,
+      "mode": "servo",
+      "minUs": 1000,
+      "maxUs": 2000
+    },
+    {
+      "id": "boardLed",
+      "source": "builtinRgb",
+      "mode": "rgb",
+      "color": "#64e5bb",
+      "brightness": 25
+    }
+  ],
+  "ioProfile": "touch-s3"
+}

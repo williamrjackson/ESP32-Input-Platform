@@ -77,5 +77,30 @@ int main() {
   int pin=4;for(int hz:{50,1000,2000,25000,40000}){auto l=d["lights"].add<JsonObject>();l["id"]="p"+std::to_string(pin);l["pin"]=pin++;l["mode"]="pwm";l["frequency"]=hz;}
   assert(!validate(d).empty());
   d["lights"][4]["frequency"]=50;d["lights"][4]["mode"]="servo";assert(validate(d).empty());
+  deserializeJson(d,R"({"version":1,"inputs":[],"outputs":[{"id":"strip","source":"ws2812","pin":5,"mode":"rgb","count":300,"color":"#ff8000","brightness":25}]})");
+  assert(validate(d).empty());
+  d["lights"][0]["count"]=513;assert(!validate(d).empty());d["lights"][0]["count"]=300;
+  d["lights"][0]["color"]="#bad";assert(!validate(d).empty());d["lights"][0]["color"]="#ff8000";
+  d["lights"][0]["brightness"]=101;assert(!validate(d).empty());d["lights"][0]["brightness"]=25;
+  d["lights"][0]["source"]="builtinRgb";d["lights"][0].remove("pin");d["lights"][0]["count"]=1;assert(validate(d).empty());
+  deserializeJson(d,R"({"version":1,"inputs":[{"id":"mode","type":"selector","source":"gpio","debounce":20,"positions":[{"label":"Left","pin":1,"message":"LEFT"},{"label":"Center","pin":null,"message":"CENTER"},{"label":"Right","pin":2,"message":"RIGHT"}]}]})");
+  assert(validate(d).empty());
+  d["inputs"][0]["positions"][2]["pin"]=1;assert(!validate(d).empty());d["inputs"][0]["positions"][2]["pin"]=2;
+  d["inputs"][0]["positions"][2]["pin"]=nullptr;assert(!validate(d).empty());
+  d["inputs"][0]["source"]="virtual";assert(validate(d).empty());
+  deserializeJson(d,R"({"version":1,"inputs":[],"allowStrapping":true,"lights":[]})");
+  for(int pin:{1,2,4,5}){auto strip=d["lights"].add<JsonObject>();strip["id"]="s"+std::to_string(pin);strip["source"]="ws2812";strip["pin"]=pin;strip["count"]=300;}
+  assert(!validate(d).empty());d["lights"][3]["count"]=124;assert(validate(d).empty());
+  d["lights"][0]["count"]=301;assert(!validate(d).empty());
+  fill(d);d["inputs"].clear();d["allowStrapping"]=false;
+  auto selector=d["inputs"].add<JsonObject>();selector["id"]="mode";selector["type"]="selector";selector["source"]="mcp23017";selector["address"]=32;selector["debounce"]=20;
+  auto positions=selector["positions"].to<JsonArray>();auto left=positions.add<JsonObject>();left["label"]="Left";left["pin"]=0;auto right=positions.add<JsonObject>();right["label"]="Right";right["pin"]=8;
+  assert(validate(d).empty());right["pin"]=7;assert(!validate(d).empty());right["pin"]=8;right["message"]="bad\nline";assert(!validate(d).empty());
+  deserializeJson(d,R"({"version":1,"inputs":[],"name":"Train Symphony"})");
+  assert(validate(d).empty() && std::string(configurationName(d))=="Train Symphony");
+  d["name"]=std::string(64,'a');assert(validate(d).empty());d["name"]=std::string(65,'a');assert(!validate(d).empty());
+  d["name"]="bad\nname";assert(!validate(d).empty());d["name"]=42;assert(!validate(d).empty());
+  d["name"]="";assert(validate(d).empty() && std::string(configurationName(d))=="Input Studio");
+  d.remove("name");assert(validate(d).empty() && std::string(configurationName(d))=="Input Studio");
   std::cout<<"PASS: firmware validation for 8 boards/123 inputs, output-only pins, conflicts and legacy migration\n";
 }

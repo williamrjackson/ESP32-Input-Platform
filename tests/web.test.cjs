@@ -153,3 +153,25 @@ run(`config={version:1,inputs:[],lights:[{id:'fan',pin:5,mode:'pwm',frequency:25
 assert.throws(()=>run(`{const c=JSON.parse(JSON.stringify(config));c.lights[0].frequency=40001;validate(c)}`));
 assert.throws(()=>run(`{const c={version:1,inputs:[],lights:[50,1000,2000,25000,40000].map((frequency,n)=>({id:'o'+n,pin:n+4,mode:'pwm',frequency}))};validate(c)}`));
 console.log('PASS: outputs alias, servo preview/disable, pulse bounds and mixed-frequency timer validation');
+
+run(`$('live').checked=false;applyProfile(touchBoardProfile);config={version:1,ioProfile:'touch-s3',inputs:[{id:'mode',type:'selector',source:'gpio',debounce:20,positions:[{label:'Left',pin:43,message:'LEFT'},{label:'Center',pin:null,message:'CENTER'},{label:'Right',pin:44,message:'RIGHT'}]}],lights:[{id:'boardLed',source:'builtinRgb',mode:'rgb',brightness:25,color:'#ff0000'}]};validate(config);render()`);
+assert.equal(elements.get('simulator').children[0].children[1].children.length,3);
+run('simulate(config.inputs[0],"position1")');assert.match(elements.get('log').textContent,/CENTER/);
+run('controlRgb(config.lights[0],"#00ff00",50)');assert.match(elements.get('simulator').children[1].children[0].textContent,/50%/);
+for(const mutation of ['c.inputs[0].positions[2].pin=43','c.inputs[0].positions[2].pin=null','c.inputs[0].positions[0].pin=10','c.lights[0].brightness=101','c.lights[0].count=2'])assert.throws(()=>run(`{const c=JSON.parse(JSON.stringify(config));${mutation};validate(c)}`));
+run(`config.inputs[0].source='virtual';config.lights.push({id:'strip',source:'ws2812',mode:'rgb',pin:43,count:300});validate(config);render()`);
+assert.throws(()=>run(`{const c=JSON.parse(JSON.stringify(config));c.lights[1].count=513;validate(c)}`));
+run(`applyProfile(defaultProfile);config={version:1,inputs:[],lights:[{id:'strip',source:'ws2812',mode:'rgb',pin:5,count:300}]};validate(config);render()`);
+assert.throws(()=>run(`{const c=JSON.parse(JSON.stringify(config));c.inputs=[{id:'button',type:'button',pin:5,debounce:20}];validate(c)}`));
+console.log('PASS: native/virtual/selector/RGB sources, both board profiles, reserved pins, strip limits and preview controls');
+
+run(`config={version:1,inputs:[],name:'Train Symphony'};validate(config);render()`);
+assert.equal(elements.get('configuration-title').textContent,'Train Symphony');
+assert.equal(elements.get('config-name').value,'Train Symphony');
+assert.equal(document.title,'Train Symphony');
+elements.get('config-name').value='Exhibit <2>';elements.get('config-name').oninput();
+assert.equal(elements.get('configuration-title').textContent,'Exhibit <2>');assert.match(elements.get('command').textContent,/Exhibit <2>/);
+for(const value of [42,'a'.repeat(65),'bad\nname','bad\0name','é'.repeat(33)])assert.throws(()=>run(`validate({version:1,inputs:[],name:${JSON.stringify(value)}})`));
+run(`config.name='';render()`);assert.equal(elements.get('configuration-title').textContent,'Input Studio');
+run(`delete config.name;render()`);assert.equal(elements.get('configuration-title').textContent,'Input Studio');
+console.log('PASS: configuration name editor, safe titles, serialization, UTF-8 bounds and legacy fallback');

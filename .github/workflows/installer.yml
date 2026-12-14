@@ -48,6 +48,14 @@ jobs:
           work/mcp-test
           g++ -std=c++17 tests/pwm.test.cpp -o work/pwm-test
           work/pwm-test
+          g++ -std=c++17 tests/rgb_model.test.cpp -o work/rgb-test
+          work/rgb-test
+          g++ -std=c++17 -Itests/rgb-fakes tests/addressable_driver.test.cpp -o work/rgb-driver-test
+          work/rgb-driver-test
+          g++ -std=c++17 tests/selector.test.cpp -o work/selector-test
+          work/selector-test
+          g++ -std=c++17 -DTOUCH_PANEL -Itests/fakes -I.pio/libdeps/s3/ArduinoJson/src tests/touch_io_validation.test.cpp -o work/touch-io-test
+          work/touch-io-test
           g++ -std=c++17 -Itests/gui-fakes tests/gui_access.test.cpp -o work/gui-test
           work/gui-test
           g++ -std=c++17 -Itests/fakes -I.pio/libdeps/s3/ArduinoJson/src tests/config_validation.test.cpp -o work/config-test
@@ -84,3 +92,33 @@ jobs:
       - name: Deploy GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+
+
+  touchscreen:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - name: Install PlatformIO
+        run: python -m pip install platformio==6.1.18
+      - name: Build touchscreen firmware
+        run: pio run -e touch-s3
+      - name: Test touch reports and rotary queue
+        run: |
+          mkdir -p work
+          g++ -std=c++17 tests/touch_model.test.cpp -o work/touch-model
+          work/touch-model
+      - name: Exercise real LVGL widgets headlessly
+        run: python scripts/test_touch_ui.py
+      - name: Keep touchscreen firmware and UI previews
+        uses: actions/upload-artifact@v4
+        with:
+          name: input-studio-touchscreen
+          path: |
+            .pio/build/touch-s3/firmware.bin
+            .pio/build/touch-s3/bootloader.bin
+            .pio/build/touch-s3/partitions.bin
+            work/touch-inputs.ppm
+            work/touch-outputs.ppm
