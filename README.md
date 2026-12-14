@@ -8,7 +8,7 @@ A separate LVGL build supports the Hosyond/LCDwiki ES3C35P 3.5-inch ESP32-S3 tou
 
 **New in both builds:** WS2812 strips (whole-strip color/brightness and per-pixel control), the board-specific built-in RGB LED, and multi-position selectors including ON–OFF–ON center-off switches. See [shared I/O configuration and commands](docs/io.md).
 
-Build with `pio run -e touch-s3` or `pio run -e s3`. See [touchscreen setup and hardware status](docs/touchscreen.md) and [demo configuration](examples/touchscreen-demo.json). The existing browser installer targets the 4 MB Super Mini.
+Build with `pio run -e touch-s3` or `pio run -e s3`. See [touchscreen setup and hardware status](docs/touchscreen.md) and [demo configuration](examples/touchscreen-demo.json). The browser installer offers a board selector for the 4 MB Super Mini and 16 MB ES3C35P touchscreen.
 
 ## Board status
 

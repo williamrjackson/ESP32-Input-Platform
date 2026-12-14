@@ -8,7 +8,7 @@ See [shared I/O profiles, migration, WS2812 and multi-position switch setup](io.
 
 Target: Hosyond Amazon ASIN B0H28X8SQ4 / LCDwiki ES3C35P, 320Ã—480 portrait ST77922 QSPI display, ST7123-compatible integrated capacitive touch, ESP32-S3 N16R8. The connected unit's ROM identification confirmed ESP32-S3 rev v0.2 and **16 MB quad flash**, MAC `cc:68:c7:8e:76:68`. The board documentation specifies 8 MB octal PSRAM; the build selects qio_opi memory, but the runtime UI uses a small internal DMA buffer and does not depend on PSRAM for rendering.
 
-Firmware has been compiled for this target, exercised with real LVGL widgets in a native headless test, and **flashed and smoke-tested on the connected board**. USB serial input/output commands respond, the display renders, and the user confirmed that touch controls respond at the correct locations (2026-12-14). Keep a full factory-flash backup before the first installation if you want to restore the original demo. The 4 MB Super Mini browser installer is not suitable for this board.
+Firmware has been compiled for this target, exercised with real LVGL widgets in a native headless test, and **flashed and smoke-tested on the connected board**. USB serial input/output commands respond, the display renders, and the user confirmed that touch controls respond at the correct locations (2026-12-14). Keep a full factory-flash backup before the first installation if you want to restore the original demo. Choose **ES3C35P touchscreen — 16 MB** in the browser installer; the Super Mini option uses a different flash layout.
 
 Hardware connections used by the driver:
 
@@ -38,7 +38,7 @@ pio run -e touch-s3 -t upload --upload-port COM13
 
 Use your current port, not necessarily COM13. BOOT held while tapping RESET enters download mode. This target uses `partitions-touch.csv` and a 16 MB flash header; do not flash its images onto the Super Mini. Conversely, use `pio run -e s3` for the original hardware controller. The default build remains `s3`.
 
-The touch partition table places `inputcfg` at 0x710000 with 128 KB of NVS. The original firmware's configuration is not implicitly imported from an unrelated factory partition layout. Import an exported JSON configuration explicitly. The browser installer and `_site` package currently remain dedicated to the Super Mini; CI builds and saves the touchscreen images separately.
+The touch partition table places `inputcfg` at 0x710000 with 128 KB of NVS. The original firmware's configuration is not implicitly imported from an unrelated factory partition layout. Import an exported JSON configuration explicitly. The browser installer and generated `_site/` package include both boards. Select **ES3C35P touchscreen — 16 MB**, or open the installer with `?board=touch-s3`. CI builds and tests both targets before deploying, and also saves the touchscreen images and UI previews as an artifact. Other display models require their own driver and pin profile.
 
 ## Configure and use
 

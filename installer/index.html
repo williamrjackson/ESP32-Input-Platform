@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="description" content="Install Input Studio on an ESP32-S3 Super Mini from your browser. Configurable buttons, switches, rotary encoders and USB keyboard actions.">
+  <meta name="description" content="Install Input Studio on an ESP32-S3 Super Mini or ES3C35P touchscreen from your browser. Configurable buttons, switches, rotary encoders and USB keyboard actions.">
   <title>Install Input Studio</title>
   <link rel="stylesheet" href="style.css">
   <script type="module" src="app.js"></script>
@@ -12,10 +12,16 @@
   <header class="wrap"><a class="brand" href="./">INPUT STUDIO <span>INSTALLER</span></a><a href="https://github.com/williamrjackson/ESP32-Input-Platform">Source &amp; documentation</a></header>
   <main class="wrap">
     <section class="hero">
-      <div><p class="eyebrow">ESP32-S3 SUPER MINI</p><h1>Your controller.<br>Your inputs.<br><em>Ready in minutes.</em></h1><p class="intro">Turn buttons, switches and rotary encoders into serial messages and USB keyboard actions. Install the firmware here, then configure your controller over Wi-Fi.</p><div class="tags"><span>USB serial + keyboard</span><span>Web configuration</span><span>112 expansion inputs</span></div></div>
+      <div><p class="eyebrow">ESP32-S3 CONTROLLERS</p><h1>Your controller.<br>Your inputs.<br><em>Ready in minutes.</em></h1><p class="intro">Turn buttons, switches and rotary encoders into serial messages and USB keyboard actions. Install the firmware here, then configure your controller over Wi-Fi.</p><div class="tags"><span>USB serial + keyboard</span><span>Web configuration</span><span>112 expansion inputs</span></div></div>
       <section class="install-card" aria-labelledby="install-title">
         <p class="eyebrow">BROWSER INSTALLATION</p><h2 id="install-title">Connect. Install. Configure.</h2>
-        <dl><div><dt>Target</dt><dd>ESP32-S3 · 4 MB flash</dd></div><div><dt>Firmware</dt><dd id="version">Checking release…</dd></div></dl>
+        <label class="board-label" for="board">Choose your board</label>
+        <select id="board" aria-describedby="compatibility" disabled>
+          <option value="s3">ESP32-S3 Super Mini — 4 MB</option>
+          <option value="touch-s3">ES3C35P touchscreen — 16 MB</option>
+        </select>
+        <p id="compatibility" class="small">Select the exact board model. Both use an ESP32-S3, but their pinouts and flash layouts differ.</p>
+        <dl><div><dt>Target</dt><dd id="target">Checking board…</dd></div><div><dt>Firmware</dt><dd id="version">Checking release…</dd></div></dl>
         <p>Plug the board into your computer with a USB data cable. Close Unity and any serial monitor using the device.</p>
         <esp-web-install-button id="installer" hidden>
           <button id="connect" slot="activate" type="button" disabled>Connect device</button>
@@ -28,11 +34,11 @@
       </section>
     </section>
     <section class="steps" aria-label="Installation steps">
-      <article><span class="step">01 / CONNECT</span><h2>Use the native USB port.</h2><p>Select the board in the browser’s USB serial chooser. The firmware is for an ESP32-S3 with 4 MB flash—not a C3 or a classic ESP32.</p></article>
+      <article><span class="step">01 / CONNECT</span><h2>Use the native USB port.</h2><p>Select the board in the browser’s USB serial chooser. Choose the matching model above: Super Mini (4 MB) or ES3C35P touchscreen (16 MB). Chip detection alone cannot distinguish their wiring.</p></article>
       <article><span class="step">02 / INSTALL</span><h2>Give it a fresh start.</h2><p>Choose Install in the dialog and keep the cable connected until it finishes. If it cannot connect, hold BOOT, tap RESET, release BOOT, then reconnect through the browser.</p></article>
-      <article><span class="step">03 / CONFIGURE</span><h2>Make every input yours.</h2><p>Tap RESET once with BOOT released after installation. Join <strong>Input Studio</strong> using <code>configure-me</code>, then open <a href="http://192.168.4.1/">192.168.4.1</a> or the captive portal.</p></article>
+      <article><span class="step">03 / CONFIGURE</span><h2>Make every input yours.</h2><p><span id="restart">Tap RESET once with BOOT released after installation.</span> Join <strong>Input Studio</strong> using <code>configure-me</code>, then open <a href="http://192.168.4.1/">192.168.4.1</a> or the captive portal.</p></article>
     </section>
-    <section class="details"><div><p class="eyebrow">BUILT FOR EXHIBITS &amp; CUSTOM CONTROLS</p><h2>One small board.<br>A flexible control surface.</h2><p>Assign press/release messages, rotary directions and keyboard combinations. Add up to eight MCP23017 boards when you need more buttons. Disable the Wi-Fi interface over serial during exhibit operation.</p></div><div class="faq"><details><summary>Will updating erase my configuration?</summary><p>The installer writes the firmware and partition table separately, leaving both configuration storage regions untouched unless you choose Erase device. Valid older configurations migrate on first boot. Back up your JSON before updating. Old GPA7/GPB7 input mappings must be reassigned; those pins are output-only.</p></details><details><summary>Why won’t the board connect?</summary><p>Use a data-capable cable and close other applications holding the serial port. Try the BOOT/RESET sequence above and select the newly appearing port. Once installation completes, a normal RESET may be needed to start the application. The serial port number can change after flashing.</p></details><details><summary>Can I install from an iPhone?</summary><p>You can configure the board from iOS over Wi-Fi after installation. Flashing requires a browser with Web Serial; desktop Chrome or Edge is recommended.</p></details><details><summary>Can I host this on my own site?</summary><p>Yes. Copy the entire generated installer folder to any HTTPS static host, including GitHub Pages. Keep its firmware folders and release metadata together.</p></details></div></section>
+    <section class="details"><div><p class="eyebrow">BUILT FOR EXHIBITS &amp; CUSTOM CONTROLS</p><h2>Two board options.<br>One flexible platform.</h2><p>Assign press/release messages, rotary directions and keyboard combinations. Add up to eight MCP23017 boards when you need more buttons. Disable the Wi-Fi interface over serial during exhibit operation.</p></div><div class="faq"><details><summary>Will updating erase my configuration?</summary><p>The installer writes the firmware and partition table separately, leaving the selected board’s configuration storage untouched unless you choose Erase device. Valid older configurations migrate on first boot. Back up your JSON before updating. Old GPA7/GPB7 input mappings must be reassigned; those pins are output-only.</p></details><details><summary>Why won’t the board connect?</summary><p>Use a data-capable cable and close other applications holding the serial port. Try the BOOT/RESET sequence above and select the newly appearing port. Once installation completes, a normal RESET may be needed to start the application. The serial port number can change after flashing.</p></details><details><summary>Will this work with a different ESP32-S3 display?</summary><p>The touchscreen build supports the tested ES3C35P / Hosyond 3.5-inch ST77922 board. Larger or different displays need a matching driver and pin profile before flashing. Flash size alone is not enough.</p></details><details><summary>Can I install from an iPhone?</summary><p>You can configure the board from iOS over Wi-Fi after installation. Flashing requires a browser with Web Serial; desktop Chrome or Edge is recommended.</p></details><details><summary>Can I host this on my own site?</summary><p>Yes. Copy the entire generated installer folder to any HTTPS static host, including GitHub Pages. Keep its firmware folders and release metadata together.</p></details></div></section>
   </main>
   <footer class="wrap"><span>Input Studio · ESP32 Input Platform</span><a href="https://esphome.github.io/esp-web-tools/">Powered by ESP Web Tools</a></footer>
 </body>
