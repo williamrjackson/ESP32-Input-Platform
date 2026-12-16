@@ -50,7 +50,7 @@ Join **Input Studio** (password **configure-me**) and open http://192.168.4.1. I
 - **Digital/PWM/servo outputs:** indicators and controls follow real output state, including timed PWM fades.
 - **WS2812/built-in RGB:** color/brightness indicators, brightness slider and six-preset Color button. Web/serial additionally expose per-pixel writes.
 
-Only three cards exist at a time, with Previous/Next navigation for the complete configuration. Replacing configuration resets outputs and rebuilds the display. Disabling the Wi-Fi GUI leaves local touch controls, physical I/O and serial active; pausing inputs leaves output control and fades active.
+Consecutive buttons appear as centered square tiles with their IDs in the center, using up to four buttons per row. Four buttons prefer a larger 2x2 grid when space permits; mixed pages use denser rows to minimize page count. Switches, selectors, rotaries and outputs use centered compact tiles with up to two per row. Rotaries retain their sliders and single-detent buttons; outputs retain status circles and their appropriate controls. Navigation appears only when needed, and only the current page's widgets are created. Replacing configuration resets outputs and rebuilds the display. Disabling the Wi-Fi GUI leaves local touch controls, physical I/O and serial active; pausing inputs leaves output control and fades active.
 
 ## Tests
 

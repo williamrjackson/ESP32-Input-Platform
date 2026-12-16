@@ -42,6 +42,7 @@ USBHIDKeyboard Keyboard;
 #include "addressable_outputs.h"
 #include "touch_migration.h"
 #include "selector.h"
+#include "bitmask_protocol.h"
 #ifdef TOUCH_PANEL
 TwoWire &platformWire=Wire1;
 #else
@@ -94,12 +95,15 @@ struct InputState { bool raw, stable, ready; uint32_t changed; Decoder decoder; 
 struct Event { uint32_t seq; String id, action, message, source; } events[32];
 uint32_t sequence = 0;
 bool paused = false;
+Bitmask16 bitmask16;
+bool bitmaskMode(){return config["serialProtocol"]=="bitmask16";}
 String serialLine;
 bool overflow = false;
 uint32_t lastSerialByte = 0;
 
 String encode(JsonDocument &doc) { String out; serializeJson(doc, out); return out; }
 void initializePins() {
+  bitmask16.reset();
   stopPwm();rgbOutputs.end();
   for(auto &slot:rgbForLight)slot=-1;
   for(auto &channel:pwmForLight)channel=-1;
@@ -299,7 +303,8 @@ bool emit(const String &id,const String &action,const String &source) {
       if(encoder ? (action!="cw" && action!="ccw") : (action!="press" && action!="release"))return false;
       msg=item[action] | "";
     }
-    if(!sendMessage(msg,config["keyboardLayout"]=="dvorak")) return false;
+    if(bitmaskMode())bitmask16.set(slot,action=="press");
+    else if(!sendMessage(msg,config["keyboardLayout"]=="dvorak")) return false;
     if(position>=0)selectorPosition[slot]=position;
     #ifdef TOUCH_PANEL
     touchRecordInput(id,action);
@@ -354,7 +359,8 @@ void pollInputs() {
       if(d) emit(item["id"].as<String>(),d>0?"cw":"ccw","physical");
     } else {
       bool raw=expanded(item) ? bool(expanders[slot].levels & (1u << pin)) : digitalRead(pin);
-      if(!s.ready) { s.raw=s.stable=raw;s.changed=millis();s.ready=true;continue; }
+      if(!s.ready) { s.raw=s.stable=raw;s.changed=millis();s.ready=true;if(bitmaskMode()&&!paused)bitmask16.set(i-1,(item["activeLow"] | true)?!raw:raw);continue; }
+      if(bitmaskMode()&&!paused)bitmask16.set(i-1,(item["activeLow"] | true)?!s.stable:s.stable);
       if(raw!=s.raw) { s.raw=raw; s.changed=millis(); }
       if(raw!=s.stable && uint32_t(millis()-s.changed)>=item["debounce"].as<unsigned>()) {
         s.stable=raw;
@@ -383,6 +389,17 @@ void selectorStatus(JsonDocument &doc){
 }
 void serialCommand(String line) {
   line.trim();
+  if(bitmaskMode()){
+    uint16_t mask=0;
+    if(Bitmask16::decode(line.c_str(),line.length(),mask)){
+      int i=0;for(JsonObject output:config["lights"].as<JsonArray>()){
+        bool on=bool(mask&(1u<<i));if(lightOn[i]!=on)setLight(output["id"].as<String>(),on,"serial");i++;
+      }
+      return; // Legacy host expects no acknowledgement for LED frames.
+    }
+    bool binary=line.length()>0;for(unsigned i=0;i<line.length();i++)if(line[i]!='0'&&line[i]!='1')binary=false;
+    if(binary)return; // Ignore incomplete/oversize binary frames atomically.
+  }
   if(line=="output-status")line="light-status";
   if(line.startsWith("output:"))line="light:"+line.substring(7);
   if(line.startsWith("pixel-status:")){
@@ -453,7 +470,7 @@ void serialCommand(String line) {
   else if(line=="gui-status") {
     Serial.println(gui.enabled() ? "# {\"guiEnabled\":true}":"# {\"guiEnabled\":false}");
   }
-  else if(line=="pause" || line=="unpause") { paused=line=="pause"; Serial.println("# OK"); }
+  else if(line=="pause" || line=="unpause") { paused=line=="pause";if(paused)bitmask16.held=0; Serial.println("# OK"); }
   else if(line=="save") Serial.println(prefs.putString("config",encode(config)) ? "# OK":"# ERROR flash save failed");
   else if(line.startsWith("config:") || line.startsWith("temp:")) {
     bool save=line.startsWith("config:");
@@ -582,6 +599,13 @@ void loop() {
     else if(c==8 || c==127) { if(serialLine.length())serialLine.remove(serialLine.length()-1); }
     else if(c==27) { serialLine="";overflow=false; }
     else if(!overflow) { if(serialLine.length()<MAX_CONFIG+8)serialLine+=c;else {overflow=true;serialLine="";} }
+  }
+  // The legacy reader also accepts a complete 16-byte frame without LF.
+  if(bitmaskMode()&&!overflow&&serialLine.length()==16&&uint32_t(millis()-lastSerialByte)>=10){
+    uint16_t mask;if(Bitmask16::decode(serialLine.c_str(),16,mask)){String frame=serialLine;serialLine="";serialCommand(frame);}
+  }
+  if(bitmaskMode()&&bitmask16.due(millis())&&Serial.availableForWrite()>=18){
+    char frame[17];bitmask16.encode(frame);Serial.println(frame);bitmask16.lastReport=millis();
   }
   // Terminal monitors often send no line ending. Only complete fixed commands
   // may use an idle boundary; JSON and parameterized commands still require CR/LF.

@@ -49,6 +49,13 @@ inline String validate(JsonDocument &doc) {
   String layout=doc["keyboardLayout"] | "us";
   if(layout!="us" && layout!="dvorak")return "Keyboard layout must be us or dvorak";
   if (doc["version"].as<int>() != 1 || !doc["inputs"].is<JsonArray>()) return "Expected version 1 and inputs array";
+  if(!doc["serialProtocol"].isNull() && (!doc["serialProtocol"].is<const char*>() || (doc["serialProtocol"]!="events" && doc["serialProtocol"]!="bitmask16")))return "Serial protocol must be events or bitmask16";
+  if(doc["serialProtocol"]=="bitmask16"){
+    if(doc["inputs"].size()!=16 || !doc["lights"].is<JsonArray>() || doc["lights"].size()!=16)return "bitmask16 requires exactly 16 inputs and 16 digital outputs";
+    for(JsonObject input:doc["inputs"].as<JsonArray>())if(input["type"]!="button" && input["type"]!="switch")return "bitmask16 inputs must be buttons or switches";
+    for(JsonObject output:doc["lights"].as<JsonArray>())if(rgbItem(output) || (!output["mode"].isNull() && output["mode"]!="onoff"))return "bitmask16 outputs must be digital";
+  }
+  for(JsonObject input:doc["inputs"].as<JsonArray>())if(!input["touchLatch"].isNull() && (!input["touchLatch"].is<bool>() || input["type"]!="button"))return "touchLatch requires a button and boolean value";
   JsonArray list = doc["inputs"];
   if (list.size() > MAX_INPUTS) return "Maximum 123 inputs";
   bool used[49] = {};
@@ -134,6 +141,16 @@ inline String validate(JsonDocument &doc) {
     for(unsigned j=0;j<id.length();j++)if(!isalnum(id[j]) && id[j]!='_' && id[j]!='-')return "Invalid output ID";
     for(int j=0;j<lightIndex;j++)if(id==lights[j]["id"].as<String>())return "Duplicate output ID";
     lightIndex++;
+    if(!item["buttonId"].isNull()){
+      if(!item["buttonId"].is<const char*>())return "Backlight buttonId must be a button ID";
+      String button=item["buttonId"];
+      if(button.length()){
+        if(rgbItem(item) || (!item["mode"].isNull() && item["mode"]!="onoff"))return "Button backlights require digital outputs";
+        bool found=false;for(JsonObject input:list)if(input["id"].as<String>()==button && input["type"]=="button")found=true;
+        if(!found)return "Backlight references a missing button";
+        for(int j=0;j<lightIndex-1;j++)if(lights[j]["buttonId"].as<String>()==button)return "A button can have only one backlight";
+      }
+    }
     if(rgbItem(item)){
       bool builtin=item["source"]=="builtinRgb";int pin=builtin?builtinRgbPin:(item["pin"] | -1);
       int count=builtin?1:(item["count"] | 1);uint32_t color;

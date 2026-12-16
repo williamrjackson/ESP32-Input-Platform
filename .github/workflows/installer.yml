@@ -46,6 +46,8 @@ jobs:
           mkdir -p work
           g++ -std=c++17 -Itests/fakes tests/mcp23017.test.cpp -o work/mcp-test
           work/mcp-test
+          g++ -std=c++17 tests/bitmask_protocol.test.cpp -o work/bitmask-test
+          work/bitmask-test
           g++ -std=c++17 tests/pwm.test.cpp -o work/pwm-test
           work/pwm-test
           g++ -std=c++17 tests/rgb_model.test.cpp -o work/rgb-test
@@ -64,6 +66,8 @@ jobs:
         run: |
           g++ -std=c++17 tests/touch_model.test.cpp -o work/touch-model
           work/touch-model
+          g++ -std=c++17 tests/touch_layout.test.cpp -o work/touch-layout
+          work/touch-layout
           python scripts/test_touch_ui.py
       - name: Keep touchscreen firmware and UI previews
         uses: actions/upload-artifact@v4
@@ -75,6 +79,10 @@ jobs:
             .pio/build/touch-s3/partitions.bin
             work/touch-inputs.ppm
             work/touch-outputs.ppm
+            work/touch-four-buttons.ppm
+            work/touch-mixed-buttons.ppm
+            work/touch-train-symphony.ppm
+            work/touch-button-backlights.ppm
       - name: Test installer and package
         run: |
           node tests/installer.test.mjs

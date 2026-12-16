@@ -22,6 +22,22 @@ void fill(JsonDocument &d) {
   d["allowStrapping"]=true;
 }
 int main() {
+  JsonDocument legacy;legacy["version"]=1;legacy["serialProtocol"]="bitmask16";
+  for(int n=0;n<16;n++){
+    auto i=legacy["inputs"].add<JsonObject>();i["id"]="b"+std::to_string(n);i["source"]="virtual";i["type"]="button";i["debounce"]=20;i["touchLatch"]=true;
+    auto o=legacy["outputs"].add<JsonObject>();o["id"]="l"+std::to_string(n);o["source"]="virtual";o["mode"]="onoff";
+  }
+  assert(validate(legacy).empty());
+  legacy["inputs"][0]["type"]="encoder";assert(!validate(legacy).empty());legacy["inputs"][0]["type"]="button";
+  legacy["lights"][0]["mode"]="pwm";assert(!validate(legacy).empty());legacy["lights"][0]["mode"]="onoff";
+  legacy["serialProtocol"]="bad";assert(!validate(legacy).empty());legacy["serialProtocol"]="bitmask16";
+  legacy["inputs"][0]["touchLatch"]="yes";assert(!validate(legacy).empty());legacy["inputs"][0]["touchLatch"]=true;
+  legacy["lights"][0]["buttonId"]="b0";assert(validate(legacy).empty());
+  legacy["lights"][1]["buttonId"]="b0";assert(!validate(legacy).empty());legacy["lights"][1].remove("buttonId");
+  legacy["lights"][0]["buttonId"]="missing";assert(!validate(legacy).empty());
+  legacy["lights"][0]["buttonId"]=7;assert(!validate(legacy).empty());legacy["lights"][0]["buttonId"]="b0";
+  legacy["inputs"][0]["type"]="switch";legacy["inputs"][0].remove("touchLatch");assert(!validate(legacy).empty());legacy["inputs"][0]["type"]="button";
+  legacy["lights"].as<JsonArray>().remove(15);assert(!validate(legacy).empty());
   JsonDocument d;fill(d);
   assert(d["inputs"].size()==123 && validate(d).empty());
   assert(measureJson(d)<MAX_CONFIG);

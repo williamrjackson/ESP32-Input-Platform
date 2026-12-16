@@ -1,0 +1,251 @@
+{
+  "version": 1,
+  "name": "Train Symphony",
+  "ioProfile": "touch-s3",
+  "keyboardLayout": "us",
+  "inputs": [
+    {
+      "id": "button1",
+      "type": "button",
+      "source": "virtual",
+      "debounce": 20,
+      "press": "",
+      "release": "",
+      "touchLatch": true
+    },
+    {
+      "id": "button2",
+      "type": "button",
+      "source": "virtual",
+      "debounce": 20,
+      "press": "",
+      "release": "",
+      "touchLatch": true
+    },
+    {
+      "id": "button3",
+      "type": "button",
+      "source": "virtual",
+      "debounce": 20,
+      "press": "",
+      "release": "",
+      "touchLatch": true
+    },
+    {
+      "id": "button4",
+      "type": "button",
+      "source": "virtual",
+      "debounce": 20,
+      "press": "",
+      "release": "",
+      "touchLatch": true
+    },
+    {
+      "id": "button5",
+      "type": "button",
+      "source": "virtual",
+      "debounce": 20,
+      "press": "",
+      "release": "",
+      "touchLatch": true
+    },
+    {
+      "id": "button6",
+      "type": "button",
+      "source": "virtual",
+      "debounce": 20,
+      "press": "",
+      "release": "",
+      "touchLatch": true
+    },
+    {
+      "id": "button7",
+      "type": "button",
+      "source": "virtual",
+      "debounce": 20,
+      "press": "",
+      "release": "",
+      "touchLatch": true
+    },
+    {
+      "id": "button8",
+      "type": "button",
+      "source": "virtual",
+      "debounce": 20,
+      "press": "",
+      "release": "",
+      "touchLatch": true
+    },
+    {
+      "id": "button9",
+      "type": "button",
+      "source": "virtual",
+      "debounce": 20,
+      "press": "",
+      "release": "",
+      "touchLatch": true
+    },
+    {
+      "id": "button10",
+      "type": "button",
+      "source": "virtual",
+      "debounce": 20,
+      "press": "",
+      "release": "",
+      "touchLatch": true
+    },
+    {
+      "id": "button11",
+      "type": "button",
+      "source": "virtual",
+      "debounce": 20,
+      "press": "",
+      "release": "",
+      "touchLatch": true
+    },
+    {
+      "id": "button12",
+      "type": "button",
+      "source": "virtual",
+      "debounce": 20,
+      "press": "",
+      "release": "",
+      "touchLatch": true
+    },
+    {
+      "id": "button13",
+      "type": "button",
+      "source": "virtual",
+      "debounce": 20,
+      "press": "",
+      "release": "",
+      "touchLatch": true
+    },
+    {
+      "id": "button14",
+      "type": "button",
+      "source": "virtual",
+      "debounce": 20,
+      "press": "",
+      "release": "",
+      "touchLatch": true
+    },
+    {
+      "id": "button15",
+      "type": "button",
+      "source": "virtual",
+      "debounce": 20,
+      "press": "",
+      "release": "",
+      "touchLatch": true
+    },
+    {
+      "id": "button16",
+      "type": "button",
+      "source": "virtual",
+      "debounce": 20,
+      "press": "",
+      "release": "",
+      "touchLatch": true
+    }
+  ],
+  "outputs": [
+    {
+      "id": "led1",
+      "source": "virtual",
+      "mode": "onoff",
+      "buttonId": "button1"
+    },
+    {
+      "id": "led2",
+      "source": "virtual",
+      "mode": "onoff",
+      "buttonId": "button2"
+    },
+    {
+      "id": "led3",
+      "source": "virtual",
+      "mode": "onoff",
+      "buttonId": "button3"
+    },
+    {
+      "id": "led4",
+      "source": "virtual",
+      "mode": "onoff",
+      "buttonId": "button4"
+    },
+    {
+      "id": "led5",
+      "source": "virtual",
+      "mode": "onoff",
+      "buttonId": "button5"
+    },
+    {
+      "id": "led6",
+      "source": "virtual",
+      "mode": "onoff",
+      "buttonId": "button6"
+    },
+    {
+      "id": "led7",
+      "source": "virtual",
+      "mode": "onoff",
+      "buttonId": "button7"
+    },
+    {
+      "id": "led8",
+      "source": "virtual",
+      "mode": "onoff",
+      "buttonId": "button8"
+    },
+    {
+      "id": "led9",
+      "source": "virtual",
+      "mode": "onoff",
+      "buttonId": "button9"
+    },
+    {
+      "id": "led10",
+      "source": "virtual",
+      "mode": "onoff",
+      "buttonId": "button10"
+    },
+    {
+      "id": "led11",
+      "source": "virtual",
+      "mode": "onoff",
+      "buttonId": "button11"
+    },
+    {
+      "id": "led12",
+      "source": "virtual",
+      "mode": "onoff",
+      "buttonId": "button12"
+    },
+    {
+      "id": "led13",
+      "source": "virtual",
+      "mode": "onoff",
+      "buttonId": "button13"
+    },
+    {
+      "id": "led14",
+      "source": "virtual",
+      "mode": "onoff",
+      "buttonId": "button14"
+    },
+    {
+      "id": "led15",
+      "source": "virtual",
+      "mode": "onoff",
+      "buttonId": "button15"
+    },
+    {
+      "id": "led16",
+      "source": "virtual",
+      "mode": "onoff",
+      "buttonId": "button16"
+    }
+  ],
+  "serialProtocol": "bitmask16"
+}

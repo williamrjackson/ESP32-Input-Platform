@@ -261,3 +261,19 @@ Duty resolution is 13 bits at 50 Hz, 12 bits at 51–19000 Hz, and 10 bits above
 Set the optional top-level `"name":"Train Symphony"` in a configuration, or use **Configuration name** in the web editor and save. The name appears in serial `status`, JSON exports, the web page title and the touchscreen heading. Missing or empty names display **Input Studio**, preserving existing configurations. Names are single-line strings of at most 64 UTF-8 bytes. Long touchscreen titles scroll within the header. The name identifies the configuration; the Wi-Fi access-point name remains controlled by `DEVICE_ID`.
 
 For serial changes, retrieve the full configuration with `status`, add/update `name`, then send the complete single-line `config:{...}` followed by LF/CRLF. Preserve existing inputs/outputs; a standalone name-only object is not a configuration patch.
+
+
+### Legacy 16-button / 16-LED serial protocol
+
+Set `serialProtocol:"bitmask16"` to emulate the original Train Symphony controller. This requires exactly 16 buttons/switches and 16 digital outputs. The first input/output in each array is the leftmost character; IDs and GPIO numbers do not determine channel order. Sources can be native GPIO, MCP23017 or virtual. Per-input serial/HID messages are ignored in this mode. Omit the setting or select `events` for the usual messages. The web editor includes a protocol selector.
+
+The device sends `0000000000000000` followed by CRLF approximately every 20 ms over USB serial. Each `1` means held; independent states preserve simultaneous presses. At USB CDC, the host can open the port at the original 9600 baud (the physical USB transfer rate is independent of that setting). Enable DTR on the USB serial port, e.g. Unity/.NET `SerialPort.DtrEnable = true`; RTS is not required. It receives exactly 16 binary characters plus LF/CRLF to control the LEDs, with no acknowledgement. A complete 16-character frame without a newline is also accepted after 10 ms idle. Send newline-delimited frames for reliable framing; malformed or incomplete binary lines leave all outputs unchanged. All outputs start off. Explicit management commands such as `status` still return their normal `#` responses; an unmodified activity should send only LED frames.
+
+Import [the Train Symphony simulator](examples/16-button-simulator.json) for 16 virtual buttons and 16 virtual LEDs. Each button has `touchLatch:true`: tap once to hold and again to release, allowing several held buttons across pages despite the display UI using a single touch pointer. Physical buttons remain momentary and support simultaneous presses normally. The web simulator's separate Press/Release actions can also hold several inputs. Disable tap-to-hold for normal momentary touchscreen buttons. No physical GPIO is driven by this example.
+
+
+### Button backlights
+
+A digital output can include `"buttonId":"button1"` to associate it with an input whose type is `button`. Choose the button under **Button backlight** in the output editor. Each button supports one linked digital output. Missing IDs, duplicate links and non-digital backlights are rejected. Blank/omitted associations retain standalone output tiles. Existing configurations do not change automatically.
+
+The touchscreen replaces a linked output tile with a small dot on its button: amber means on; gray means off or unavailable. Pressed/held button color remains independent. Associations do not switch outputs automatically or change GPIO, output IDs, serial commands, or 16-channel ordering. The web simulator also shows the linked indicator and retains output controls for testing. Train Symphony's example associates `led1` with `button1`, through `led16` with `button16`, giving a single 4x4 touchscreen page.

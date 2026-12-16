@@ -120,7 +120,7 @@ assert.equal(elements.get('lights').children.length,1);
 assert.equal(elements.get('simulator').children.length,2);
 for(const mutation of ['c.lights[0].pin=1','c.lights[0].pin=2','c.lights[0].activeLow="false"','c.lights.push({...c.lights[0]})'])assert.throws(()=>run(`{const c=JSON.parse(JSON.stringify(config));${mutation};validate(c)}`));
 run(`config.lights.push({id:'expanded',source:'mcp23017',address:32,pin:15,activeLow:true});validate(config);render()`);
-assert.equal(elements.get('lights').children[1].children[3].children[0].children.length,16);
+assert.equal(elements.get('lights').children[1].children.find(e=>e.textContent==='Output pin').children[0].children.length,16);
 run('controlLight(config.lights[0],true)');
 assert.match(elements.get('simulator').children[1].children[0].textContent,/output ON/);
 run('controlLight(config.lights[0],false)');
@@ -175,3 +175,18 @@ for(const value of [42,'a'.repeat(65),'bad\nname','bad\0name','é'.repeat(33)])a
 run(`config.name='';render()`);assert.equal(elements.get('configuration-title').textContent,'Input Studio');
 run(`delete config.name;render()`);assert.equal(elements.get('configuration-title').textContent,'Input Studio');
 console.log('PASS: configuration name editor, safe titles, serialization, UTF-8 bounds and legacy fallback');
+
+// Legacy state-string mode preserves its settings through the editor.
+const legacy=JSON.parse(fs.readFileSync(__dirname+'/../examples/16-button-simulator.json','utf8'));
+context.legacy=legacy;run('config=JSON.parse(JSON.stringify(legacy));validate(config);render()');
+assert.equal(elements.get('serial-protocol').value,'bitmask16');
+assert.match(elements.get('command').textContent,/"touchLatch":true/);
+for(const mutation of ['c.inputs.pop()','c.outputs.pop()','c.inputs[0].type="encoder"','c.outputs[0].mode="pwm"','c.serialProtocol="invalid"','c.inputs[0].touchLatch="true"']){
+ assert.throws(()=>run(`{const c=JSON.parse(JSON.stringify(legacy));${mutation};validate(c)}`),mutation);
+}
+
+assert.equal(run('backlightReadouts.length'),16);
+for(const mutation of ['c.outputs[0].buttonId="missing"','c.outputs[1].buttonId=c.outputs[0].buttonId','c.outputs[0].buttonId=2'])assert.throws(()=>run(`{const c=JSON.parse(JSON.stringify(legacy));${mutation};validate(c)}`));
+run('previewLights.led1=true;updateLightReadouts()');
+assert.match(run('backlightReadouts[0].dot.attributes.style'),/#ffd166/);
+assert.match(run('backlightReadouts[1].dot.attributes.style'),/#455165/);
